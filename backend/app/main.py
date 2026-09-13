@@ -1,12 +1,17 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.routers import agent, optimize, panels
 
+GALLERY_DIR = Path(__file__).resolve().parents[1] / "ml" / "demo_gallery"
+
 app = FastAPI(
     title="SolarOps-ai",
-    description="Mock API for thermal-anomaly operations. Supabase is not wired yet.",
-    version="0.1.0",
+    description="Thermal-fault inference plus simulated maintenance optimization.",
+    version="0.2.0",
 )
 
 app.add_middleware(
@@ -19,6 +24,7 @@ app.add_middleware(
 app.include_router(panels.router, prefix="/api")
 app.include_router(optimize.router, prefix="/api")
 app.include_router(agent.router, prefix="/api")
+app.mount("/demo-gallery", StaticFiles(directory=GALLERY_DIR), name="demo_gallery")
 
 
 @app.get("/")

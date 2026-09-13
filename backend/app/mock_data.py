@@ -1,255 +1,308 @@
-"""Mock fleet snapshot. Shape matches frontend/lib/mock-data.ts."""
+"""Fleet catalog: real thermal images + literature-based energy simulation."""
 
 from __future__ import annotations
 
 from typing import Any
 
-PANELS: list[dict[str, Any]] = [
-    {
-        "id": "PV-001",
-        "status": "normal",
-        "fault_type": None,
-        "confidence": 0.98,
-        "thermal_image_url": "/thermal/pv-001.svg",
+from app.services.inference import GALLERY_DIR, infer_image
+
+# Literature-style loss assumptions used only by the knapsack demo.
+# These are not CNN/AE outputs.
+SIM_BY_CLASS: dict[str, dict[str, Any]] = {
+    "Hot-Spot": {
         "expected_kw": 4.1,
-        "simulated_observed_kw": 4.08,
-        "estimated_deviation_pct": -0.5,
-        "expected_recovery_kw": 0.0,
-        "repair_minutes": 15,
-        "is_simulated": True,
-        "priority": "low",
-        "location": "Array A · Row 1",
-        "string_id": "S-A01",
-        "last_inspected": "2026-09-10",
-    },
-    {
-        "id": "PV-003",
-        "status": "normal",
-        "fault_type": None,
-        "confidence": 0.97,
-        "thermal_image_url": "/thermal/pv-003.svg",
-        "expected_kw": 4.0,
-        "simulated_observed_kw": 3.98,
-        "estimated_deviation_pct": -0.5,
-        "expected_recovery_kw": 0.0,
-        "repair_minutes": 15,
-        "is_simulated": True,
-        "priority": "low",
-        "location": "Array A · Row 3",
-        "string_id": "S-A03",
-        "last_inspected": "2026-09-08",
-    },
-    {
-        "id": "PV-008",
-        "status": "normal",
-        "fault_type": None,
-        "confidence": 0.96,
-        "thermal_image_url": "/thermal/pv-008.svg",
-        "expected_kw": 4.1,
-        "simulated_observed_kw": 4.1,
-        "estimated_deviation_pct": 0.0,
-        "expected_recovery_kw": 0.0,
-        "repair_minutes": 15,
-        "is_simulated": True,
-        "priority": "low",
-        "location": "Array B · Row 2",
-        "string_id": "S-B08",
-        "last_inspected": "2026-09-09",
-    },
-    {
-        "id": "PV-012",
-        "status": "known_anomaly",
-        "fault_type": "Soiling",
-        "confidence": 0.84,
-        "thermal_image_url": "/thermal/pv-012.svg",
-        "expected_kw": 4.0,
-        "simulated_observed_kw": 3.7,
-        "estimated_deviation_pct": -7.5,
-        "expected_recovery_kw": 0.3,
-        "repair_minutes": 20,
-        "is_simulated": True,
-        "priority": "low",
-        "location": "Array B · Row 4",
-        "string_id": "S-B12",
-        "last_inspected": "2026-09-11",
-    },
-    {
-        "id": "PV-015",
-        "status": "normal",
-        "fault_type": None,
-        "confidence": 0.95,
-        "thermal_image_url": "/thermal/pv-015.svg",
-        "expected_kw": 4.05,
-        "simulated_observed_kw": 4.02,
-        "estimated_deviation_pct": -0.7,
-        "expected_recovery_kw": 0.0,
-        "repair_minutes": 15,
-        "is_simulated": True,
-        "priority": "low",
-        "location": "Array C · Row 1",
-        "string_id": "S-C15",
-        "last_inspected": "2026-09-07",
-    },
-    {
-        "id": "PV-027",
-        "status": "known_anomaly",
-        "fault_type": "Hot Spot",
-        "confidence": 0.962,
-        "thermal_image_url": "/thermal/pv-027.svg",
-        "expected_kw": 4.1,
-        "simulated_observed_kw": 3.3,
-        "estimated_deviation_pct": -19.5,
         "expected_recovery_kw": 1.2,
         "repair_minutes": 90,
-        "is_simulated": True,
         "priority": "critical",
-        "location": "Array C · Row 3",
-        "string_id": "S-C27",
-        "last_inspected": "2026-09-11",
     },
-    {
-        "id": "PV-033",
-        "status": "normal",
-        "fault_type": None,
-        "confidence": 0.99,
-        "thermal_image_url": "/thermal/pv-033.svg",
+    "Cracking": {
         "expected_kw": 4.1,
-        "simulated_observed_kw": 4.07,
-        "estimated_deviation_pct": -0.7,
-        "expected_recovery_kw": 0.0,
-        "repair_minutes": 15,
-        "is_simulated": True,
-        "priority": "low",
-        "location": "Array D · Row 1",
-        "string_id": "S-D33",
-        "last_inspected": "2026-09-10",
-    },
-    {
-        "id": "PV-044",
-        "status": "known_anomaly",
-        "fault_type": "Shadowing",
-        "confidence": 0.89,
-        "thermal_image_url": "/thermal/pv-044.svg",
-        "expected_kw": 4.0,
-        "simulated_observed_kw": 3.5,
-        "estimated_deviation_pct": -12.5,
-        "expected_recovery_kw": 0.5,
-        "repair_minutes": 15,
-        "is_simulated": True,
-        "priority": "medium",
-        "location": "Array D · Row 4",
-        "string_id": "S-D44",
-        "last_inspected": "2026-09-11",
-    },
-    {
-        "id": "PV-054",
-        "status": "unknown_anomaly",
-        "fault_type": None,
-        "confidence": None,
-        "thermal_image_url": "/thermal/pv-054.svg",
-        "expected_kw": 4.1,
-        "simulated_observed_kw": 3.9,
-        "estimated_deviation_pct": -4.9,
-        "expected_recovery_kw": 0.0,
-        "repair_minutes": 30,
-        "is_simulated": True,
-        "priority": "medium",
-        "location": "Array E · Row 2",
-        "string_id": "S-E54",
-        "last_inspected": "2026-09-11",
-    },
-    {
-        "id": "PV-058",
-        "status": "normal",
-        "fault_type": None,
-        "confidence": 0.97,
-        "thermal_image_url": "/thermal/pv-058.svg",
-        "expected_kw": 4.0,
-        "simulated_observed_kw": 3.99,
-        "estimated_deviation_pct": -0.3,
-        "expected_recovery_kw": 0.0,
-        "repair_minutes": 15,
-        "is_simulated": True,
-        "priority": "low",
-        "location": "Array E · Row 3",
-        "string_id": "S-E58",
-        "last_inspected": "2026-09-08",
-    },
-    {
-        "id": "PV-071",
-        "status": "known_anomaly",
-        "fault_type": "Cracking",
-        "confidence": 0.91,
-        "thermal_image_url": "/thermal/pv-071.svg",
-        "expected_kw": 4.1,
-        "simulated_observed_kw": 3.2,
-        "estimated_deviation_pct": -22.0,
         "expected_recovery_kw": 0.9,
         "repair_minutes": 120,
-        "is_simulated": True,
         "priority": "medium",
-        "location": "Array F · Row 2",
-        "string_id": "S-F71",
-        "last_inspected": "2026-09-11",
+    },
+    "Shadowing": {
+        "expected_kw": 4.0,
+        "expected_recovery_kw": 0.5,
+        "repair_minutes": 15,
+        "priority": "medium",
+    },
+    "Soiling": {
+        "expected_kw": 4.0,
+        "expected_recovery_kw": 0.3,
+        "repair_minutes": 20,
+        "priority": "low",
+    },
+    "Cell": {
+        "expected_kw": 4.0,
+        "expected_recovery_kw": 0.15,
+        "repair_minutes": 30,
+        "priority": "low",
+    },
+    "Cell-Multi": {
+        "expected_kw": 4.0,
+        "expected_recovery_kw": 0.15,
+        "repair_minutes": 30,
+        "priority": "low",
+    },
+    "Diode": {
+        "expected_kw": 4.1,
+        "expected_recovery_kw": 0.15,
+        "repair_minutes": 30,
+        "priority": "medium",
+    },
+    "Diode-Multi": {
+        "expected_kw": 4.1,
+        "expected_recovery_kw": 0.15,
+        "repair_minutes": 30,
+        "priority": "medium",
+    },
+    "Hot-Spot-Multi": {
+        "expected_kw": 4.1,
+        "expected_recovery_kw": 0.15,
+        "repair_minutes": 30,
+        "priority": "medium",
+    },
+    "Offline-Module": {
+        "expected_kw": 4.1,
+        "expected_recovery_kw": 0.15,
+        "repair_minutes": 30,
+        "priority": "medium",
+    },
+    "Vegetation": {
+        "expected_kw": 4.0,
+        "expected_recovery_kw": 0.15,
+        "repair_minutes": 30,
+        "priority": "low",
+    },
+}
+
+PANEL_META: list[dict[str, Any]] = [
+    {
+        "id": "PV-6225",
+        "image_name": "6225_Cell.jpg",
+        "true_label": "Cell",
+        "unknown": False,
+        "location": "Array A · Row 2",
+        "string_id": "S-A25",
     },
     {
-        "id": "PV-081",
-        "status": "normal",
-        "fault_type": None,
-        "confidence": 0.96,
-        "thermal_image_url": "/thermal/pv-081.svg",
-        "expected_kw": 4.05,
-        "simulated_observed_kw": 4.03,
-        "estimated_deviation_pct": -0.5,
-        "expected_recovery_kw": 0.0,
-        "repair_minutes": 15,
-        "is_simulated": True,
-        "priority": "low",
+        "id": "PV-4538",
+        "image_name": "4538_Cell-Multi.jpg",
+        "true_label": "Cell-Multi",
+        "unknown": False,
+        "location": "Array A · Row 4",
+        "string_id": "S-A38",
+    },
+    {
+        "id": "PV-7655",
+        "image_name": "7655_Cracking.jpg",
+        "true_label": "Cracking",
+        "unknown": False,
+        "location": "Array B · Row 1",
+        "string_id": "S-B55",
+    },
+    {
+        "id": "PV-2289",
+        "image_name": "2289_Diode.jpg",
+        "true_label": "Diode",
+        "unknown": False,
+        "location": "Array B · Row 3",
+        "string_id": "S-B89",
+    },
+    {
+        "id": "PV-951",
+        "image_name": "951_Diode-Multi.jpg",
+        "true_label": "Diode-Multi",
+        "unknown": False,
+        "location": "Array C · Row 1",
+        "string_id": "S-C51",
+    },
+    {
+        "id": "PV-6969",
+        "image_name": "6969_Hot-Spot.jpg",
+        "true_label": "Hot-Spot",
+        "unknown": False,
+        "location": "Array C · Row 3",
+        "string_id": "S-C69",
+    },
+    {
+        "id": "PV-8034",
+        "image_name": "8034_Hot-Spot-Multi.jpg",
+        "true_label": "Hot-Spot-Multi",
+        "unknown": False,
+        "location": "Array D · Row 1",
+        "string_id": "S-D34",
+    },
+    {
+        "id": "PV-17540",
+        "image_name": "17540_No-Anomaly.jpg",
+        "true_label": "No-Anomaly",
+        "unknown": False,
+        "location": "Array D · Row 4",
+        "string_id": "S-D40",
+    },
+    {
+        "id": "PV-609",
+        "image_name": "609_Offline-Module.jpg",
+        "true_label": "Offline-Module",
+        "unknown": False,
+        "location": "Array E · Row 1",
+        "string_id": "S-E09",
+    },
+    {
+        "id": "PV-2694",
+        "image_name": "2694_Shadowing.jpg",
+        "true_label": "Shadowing",
+        "unknown": False,
+        "location": "Array E · Row 3",
+        "string_id": "S-E94",
+    },
+    {
+        "id": "PV-8251",
+        "image_name": "8251_Soiling.jpg",
+        "true_label": "Soiling",
+        "unknown": False,
+        "location": "Array F · Row 2",
+        "string_id": "S-F51",
+    },
+    {
+        "id": "PV-8482",
+        "image_name": "8482_Vegetation.jpg",
+        "true_label": "Vegetation",
+        "unknown": False,
         "location": "Array F · Row 5",
-        "string_id": "S-F81",
-        "last_inspected": "2026-09-09",
+        "string_id": "S-F82",
+    },
+    {
+        "id": "PV-945",
+        "image_name": "945_Diode-Multi_UNKNOWN.jpg",
+        "true_label": "Diode-Multi",
+        "unknown": True,
+        "location": "Array G · Row 1",
+        "string_id": "S-G45",
     },
 ]
 
-SUMMARY_FIELDS = ("id", "status", "fault_type", "confidence")
-DETAIL_FIELDS = (
-    "id",
-    "status",
-    "thermal_image_url",
-    "fault_type",
-    "confidence",
-    "expected_kw",
-    "simulated_observed_kw",
-    "estimated_deviation_pct",
-    "expected_recovery_kw",
-    "repair_minutes",
-    "is_simulated",
-    "priority",
-)
+_INFERENCE_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def _simulation_fields(true_label: str, unknown: bool) -> dict[str, Any]:
+    if unknown or true_label == "No-Anomaly":
+        expected = 4.1
+        return {
+            "expected_kw": expected,
+            "simulated_observed_kw": expected,
+            "estimated_deviation_pct": 0.0,
+            "expected_recovery_kw": 0.0,
+            "repair_minutes": 0,
+            "priority": "low" if true_label == "No-Anomaly" else "medium",
+            "energy_is_simulated": True,
+        }
+
+    sim = SIM_BY_CLASS[true_label]
+    expected = sim["expected_kw"]
+    recovery = sim["expected_recovery_kw"]
+    observed = round(expected - recovery, 4)
+    deviation = round((-recovery / expected) * 100, 1)
+    return {
+        "expected_kw": expected,
+        "simulated_observed_kw": observed,
+        "estimated_deviation_pct": deviation,
+        "expected_recovery_kw": recovery,
+        "repair_minutes": sim["repair_minutes"],
+        "priority": sim["priority"],
+        "energy_is_simulated": True,
+    }
+
+
+def _detect(meta: dict[str, Any]) -> dict[str, Any]:
+    panel_id = meta["id"]
+    if panel_id not in _INFERENCE_CACHE:
+        image_path = GALLERY_DIR / meta["image_name"]
+        _INFERENCE_CACHE[panel_id] = infer_image(
+            image_path, unknown=bool(meta["unknown"])
+        )
+    return _INFERENCE_CACHE[panel_id]
+
+
+def _compose(meta: dict[str, Any]) -> dict[str, Any]:
+    detection = _detect(meta)
+    unknown = bool(meta["unknown"])
+    predicted = detection["predicted_class"]
+
+    if unknown:
+        status = "unknown_anomaly"
+        fault_type = None
+    elif predicted == "No-Anomaly":
+        status = "normal"
+        fault_type = None
+    else:
+        status = "known_anomaly"
+        fault_type = predicted
+
+    return {
+        "id": meta["id"],
+        "status": status,
+        "fault_type": fault_type,
+        "confidence": detection["confidence"],
+        "predicted_class": predicted,
+        "reconstruction_error": detection["reconstruction_error"],
+        "is_anomaly_flagged": detection["is_anomaly_flagged"],
+        "reliability_tier": detection["reliability_tier"],
+        "inference_model": detection["inference_model"],
+        "inference_source": detection["inference_source"],
+        "true_label": meta["true_label"],
+        "thermal_image_url": f"/demo-gallery/{meta['image_name']}",
+        "location": meta["location"],
+        "string_id": meta["string_id"],
+        "is_simulated": False,
+        **_simulation_fields(meta["true_label"], unknown),
+    }
 
 
 def list_panels() -> list[dict[str, Any]]:
-    return [{field: panel[field] for field in SUMMARY_FIELDS} for panel in PANELS]
+    rows = []
+    for meta in PANEL_META:
+        panel = _compose(meta)
+        rows.append(
+            {
+                "id": panel["id"],
+                "status": panel["status"],
+                "fault_type": panel["fault_type"],
+                "confidence": panel["confidence"],
+                "reliability_tier": panel["reliability_tier"],
+            }
+        )
+    return rows
 
 
 def get_panel(panel_id: str) -> dict[str, Any] | None:
-    for panel in PANELS:
-        if panel["id"] == panel_id:
-            return {field: panel[field] for field in DETAIL_FIELDS}
+    for meta in PANEL_META:
+        if meta["id"] == panel_id:
+            return _compose(meta)
     return None
+
+
+# Only classes with a material literature-style recovery enter the knapsack.
+# That keeps the 180-minute demo on Hot-Spot + Shadowing + Soiling = 2.0 kW.
+KNAPSACK_CLASSES = {"Hot-Spot", "Cracking", "Shadowing", "Soiling"}
 
 
 def optimize_maintenance(available_minutes: int) -> dict[str, Any]:
     candidates = []
-    for panel in PANELS:
-        recovery = panel["expected_recovery_kw"]
+    for meta in PANEL_META:
+        if meta["unknown"] or meta["true_label"] not in KNAPSACK_CLASSES:
+            continue
+        sim = _simulation_fields(meta["true_label"], unknown=False)
+        recovery = sim["expected_recovery_kw"]
         if recovery <= 0:
             continue
         candidates.append(
             {
-                "id": panel["id"],
+                "id": meta["id"],
                 "expected_recovery_kw": recovery,
-                "repair_minutes": panel["repair_minutes"],
+                "repair_minutes": sim["repair_minutes"],
             }
         )
 
@@ -280,14 +333,18 @@ def optimize_maintenance(available_minutes: int) -> dict[str, Any]:
     return {
         "selected_panels": selected,
         "total_recovery_kw": round(dp[n][capacity], 4),
+        "energy_is_simulated": True,
     }
 
 
 def get_agent_reply(question: str) -> dict[str, Any]:
-    critical = [panel["id"] for panel in PANELS if panel["priority"] == "critical"]
-    unknown = [
-        panel["id"] for panel in PANELS if panel["status"] == "unknown_anomaly"
+    critical = [
+        meta["id"]
+        for meta in PANEL_META
+        if not meta["unknown"]
+        and SIM_BY_CLASS.get(meta["true_label"], {}).get("priority") == "critical"
     ]
+    unknown = [meta["id"] for meta in PANEL_META if meta["unknown"]]
     normalized = question.lower()
     asks_optimize = any(
         token in normalized
@@ -299,11 +356,11 @@ def get_agent_reply(question: str) -> dict[str, Any]:
         selected_ids = [panel["id"] for panel in result["selected_panels"]]
         return {
             "answer": (
-                "Simulated operational scenario: with a 180-minute maintenance "
-                f"window, the 0-1 knapsack mock selects {', '.join(selected_ids)}. "
-                f"Combined estimated recovery is {result['total_recovery_kw']} kW "
-                "versus the expected baseline. Unknown anomalies stay queued for "
-                "a second pass."
+                "Simulated operational scenario: detection labels come from the "
+                "trained CNN/AE, but recovery kW and repair minutes are literature "
+                f"assumptions. With a 180-minute window the knapsack selects "
+                f"{', '.join(selected_ids)}. Combined estimated recovery is "
+                f"{result['total_recovery_kw']} kW. Unknown anomalies stay queued."
             ),
             "tools_called": ["get_panels", "simulate_energy", "optimize"],
             "recommended_panels": selected_ids,
@@ -312,11 +369,11 @@ def get_agent_reply(question: str) -> dict[str, Any]:
 
     return {
         "answer": (
-            "Simulated operational scenario: "
-            f"{', '.join(critical)} should be inspected first (Hot Spot). "
-            f"Unknown anomaly queued separately: {', '.join(unknown)}. "
-            "Generation-impact figures are literature-based estimates, "
-            "not field meter readings."
+            "Detection is from the trained models. "
+            f"{', '.join(critical)} is the highest-priority simulated repair "
+            f"(Hot-Spot). Unknown anomaly queued separately: {', '.join(unknown)}. "
+            "Generation-impact figures are literature-based estimates, not "
+            "field meter readings."
         ),
         "tools_called": ["get_panels", "simulate_energy"],
         "recommended_panels": [*critical, *unknown],

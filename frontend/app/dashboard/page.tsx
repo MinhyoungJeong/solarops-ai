@@ -1,6 +1,5 @@
 import { OptimizePlanner } from "@/components/OptimizePlanner";
 import { PanelTable } from "@/components/PanelTable";
-import { SimulatedBadge } from "@/components/SimulatedBadge";
 import { StatCard } from "@/components/StatCard";
 import { getPanels } from "@/lib/api";
 import type { Panel } from "@/lib/types";
@@ -36,7 +35,10 @@ export default async function DashboardPage() {
           </p>
           <h1 className="mt-2 font-display text-4xl text-ink">Dashboard</h1>
         </div>
-        <SimulatedBadge />
+        <p className="max-w-sm text-right text-sm leading-6 text-muted">
+          탐지 결과는 학습된 모델 출력입니다. 발전량·정비시간은 문헌 기반
+          시뮬레이션입니다.
+        </p>
       </div>
 
       {loadError ? (
@@ -55,7 +57,7 @@ export default async function DashboardPage() {
             <StatCard
               label="Known Anomaly"
               value={stats.knownAnomaly}
-              hint="Classified by the CNN mock"
+              hint="Classified by the trained CNN"
             />
             <StatCard
               label="Unknown Anomaly"

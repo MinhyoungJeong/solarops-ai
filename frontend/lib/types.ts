@@ -6,6 +6,7 @@ export type Panel = {
   status: PanelStatus;
   fault_type: string | null;
   confidence: number | null;
+  reliability_tier?: string;
 };
 
 export type PanelDetail = {
@@ -13,11 +14,19 @@ export type PanelDetail = {
   thermal_image_url: string;
   fault_type: string | null;
   confidence: number | null;
+  predicted_class?: string;
+  reconstruction_error?: number;
+  is_anomaly_flagged?: boolean;
+  reliability_tier?: string;
+  inference_model?: string;
+  inference_source?: string;
+  true_label?: string;
   expected_kw: number;
   simulated_observed_kw: number;
   estimated_deviation_pct: number;
   expected_recovery_kw?: number;
   repair_minutes?: number;
+  energy_is_simulated?: boolean;
   is_simulated: boolean;
   priority: Priority;
   status?: PanelStatus;

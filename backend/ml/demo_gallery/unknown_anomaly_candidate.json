@@ -1,0 +1,12 @@
+{
+  "image_id": "945",
+  "true_label": "Diode-Multi",
+  "note": "This image's true class (Diode-Multi) was deliberately excluded from lco_cnn.keras's training set to simulate a genuinely unseen fault type.",
+  "lco_cnn_prediction": "Diode",
+  "lco_cnn_confidence": 0.995,
+  "lco_cnn_verdict": "confidently WRONG - it has never seen Diode-Multi and cannot say 'unknown'",
+  "autoencoder_reconstruction_error": 0.005912,
+  "autoencoder_threshold": 0.0014881277456879616,
+  "autoencoder_flagged_anomalous": true,
+  "story": "The 12-class CNN (or the LCO CNN standing in for 'a model that hasn't seen this fault type') confidently mislabels this as a known class. The AutoEncoder, trained only on No-Anomaly images and never given any fault labels, correctly flags it as anomalous (reconstruction error ~4x over threshold). This is the real basis for the 'unknown anomaly detection' demo panel."
+}

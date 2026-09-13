@@ -1,0 +1,4 @@
+{
+  "autoencoder_threshold": 0.0014881277456879616,
+  "source": "unknown_anomaly_candidate.json — 95th percentile of validation normal MSE from the notebook AE small-bottleneck run"
+}

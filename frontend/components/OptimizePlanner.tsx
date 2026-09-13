@@ -37,6 +37,10 @@ export function OptimizePlanner() {
             Maintenance window
           </p>
           <h2 className="mt-2 text-lg text-ink">Time-constrained plan</h2>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-muted">
+            시뮬레이션 값 — 실제 결함 이미지 분석(AI 모델)과는 별개로, 결함
+            유형별 예상 손실률 문헌치를 적용한 가정치입니다.
+          </p>
         </div>
         <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
           {presets.map((preset) => (

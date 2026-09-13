@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PriorityBadge } from "@/components/PriorityBadge";
-import { SimulatedBadge } from "@/components/SimulatedBadge";
+import { ScreeningBadge } from "@/components/ScreeningBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ThermalPreview } from "@/components/ThermalPreview";
 import { getPanel } from "@/lib/api";
@@ -23,6 +23,7 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
   const locationLine = [panel.location, panel.string_id]
     .filter(Boolean)
     .join(" · ");
+  const showScreening = panel.reliability_tier === "screening_only";
 
   return (
     <div className="space-y-8">
@@ -39,7 +40,7 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
             <p className="mt-2 text-sm text-muted">{locationLine}</p>
           ) : null}
         </div>
-        {panel.is_simulated ? <SimulatedBadge /> : null}
+        {showScreening ? <ScreeningBadge /> : null}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
@@ -49,6 +50,9 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
             <p className="text-xs uppercase tracking-[0.16em] text-muted">
               Detection
             </p>
+            <p className="mt-2 text-sm text-muted">
+              CNN / AutoEncoder output from the stored thermal frame.
+            </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {panel.status ? <StatusBadge status={panel.status} /> : null}
               <PriorityBadge priority={panel.priority} />
@@ -56,9 +60,11 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
             <dl className="mt-6 grid gap-4 sm:grid-cols-2">
               <div>
                 <dt className="text-xs uppercase tracking-[0.14em] text-muted">
-                  Fault type
+                  Predicted class
                 </dt>
-                <dd className="mt-1 text-ink">{panel.fault_type ?? "None"}</dd>
+                <dd className="mt-1 text-ink">
+                  {panel.predicted_class ?? panel.fault_type ?? "None"}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs uppercase tracking-[0.14em] text-muted">
@@ -68,20 +74,36 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
                   {formatConfidence(panel.confidence)}
                 </dd>
               </div>
-              {panel.last_inspected ? (
-                <div>
-                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">
-                    Last inspected
-                  </dt>
-                  <dd className="mt-1 text-ink">{panel.last_inspected}</dd>
-                </div>
-              ) : null}
               <div>
                 <dt className="text-xs uppercase tracking-[0.14em] text-muted">
-                  Thermal source
+                  Reconstruction error
                 </dt>
-                <dd className="mt-1 text-ink">{panel.thermal_image_url}</dd>
+                <dd className="mt-1 text-ink">
+                  {panel.reconstruction_error != null
+                    ? panel.reconstruction_error.toExponential(3)
+                    : "—"}
+                </dd>
               </div>
+              <div>
+                <dt className="text-xs uppercase tracking-[0.14em] text-muted">
+                  AE anomaly flag
+                </dt>
+                <dd className="mt-1 text-ink">
+                  {panel.is_anomaly_flagged ? "Flagged" : "Not flagged"}
+                </dd>
+              </div>
+              {panel.status === "unknown_anomaly" ? (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">
+                    Unknown-fault note
+                  </dt>
+                  <dd className="mt-1 text-sm leading-6 text-ink">
+                    LCO-CNN assigns a known class because it never saw this
+                    fault type. The AutoEncoder, trained only on No-Anomaly
+                    frames, flags the reconstruction error instead.
+                  </dd>
+                </div>
+              ) : null}
             </dl>
           </div>
 
@@ -89,9 +111,9 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
             <p className="text-xs uppercase tracking-[0.16em] text-muted">
               Generation impact
             </p>
-            <p className="mt-3 text-sm text-muted">
-              Estimated deviation is a literature-based simulation, not a field
-              meter reading.
+            <p className="mt-3 text-sm leading-6 text-muted">
+              시뮬레이션 값 — 실제 결함 이미지 분석(AI 모델)과는 별개로, 결함
+              유형별 예상 손실률 문헌치를 적용한 가정치입니다.
             </p>
             <dl className="mt-6 grid gap-4 sm:grid-cols-3">
               <div>

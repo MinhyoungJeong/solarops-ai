@@ -1,0 +1,110 @@
+{
+  "Cell": {
+    "image_id": "6225",
+    "true_label": "Cell",
+    "predicted_class": "Cell",
+    "confidence": 0.9539996981620789,
+    "reconstruction_error": 0.0031926692463457584,
+    "is_anomaly_flagged": true,
+    "reliability_tier": "screening_only"
+  },
+  "Cell-Multi": {
+    "image_id": "4538",
+    "true_label": "Cell-Multi",
+    "predicted_class": "Cell-Multi",
+    "confidence": 0.8558290600776672,
+    "reconstruction_error": 0.0022681495174765587,
+    "is_anomaly_flagged": true,
+    "reliability_tier": "screening_only"
+  },
+  "Cracking": {
+    "image_id": "7655",
+    "true_label": "Cracking",
+    "predicted_class": "Cracking",
+    "confidence": 0.992517352104187,
+    "reconstruction_error": 0.005858139134943485,
+    "is_anomaly_flagged": true,
+    "reliability_tier": "high"
+  },
+  "Diode": {
+    "image_id": "2289",
+    "true_label": "Diode",
+    "predicted_class": "Diode",
+    "confidence": 0.9964694976806641,
+    "reconstruction_error": 0.001643930678255856,
+    "is_anomaly_flagged": true,
+    "reliability_tier": "high"
+  },
+  "Diode-Multi": {
+    "image_id": "951",
+    "true_label": "Diode-Multi",
+    "predicted_class": "Diode-Multi",
+    "confidence": 0.9821065664291382,
+    "reconstruction_error": 0.002060726983472705,
+    "is_anomaly_flagged": true,
+    "reliability_tier": "high"
+  },
+  "Hot-Spot": {
+    "image_id": "6969",
+    "true_label": "Hot-Spot",
+    "predicted_class": "Hot-Spot",
+    "confidence": 0.49883827567100525,
+    "reconstruction_error": 0.00043456762796267867,
+    "is_anomaly_flagged": false,
+    "reliability_tier": "screening_only"
+  },
+  "Hot-Spot-Multi": {
+    "image_id": "8034",
+    "true_label": "Hot-Spot-Multi",
+    "predicted_class": "Hot-Spot-Multi",
+    "confidence": 0.8169176578521729,
+    "reconstruction_error": 0.0025406067725270987,
+    "is_anomaly_flagged": true,
+    "reliability_tier": "screening_only"
+  },
+  "No-Anomaly": {
+    "image_id": "17540",
+    "true_label": "No-Anomaly",
+    "predicted_class": "No-Anomaly",
+    "confidence": 0.9766178131103516,
+    "reconstruction_error": 9.00364902918227e-05,
+    "is_anomaly_flagged": false,
+    "reliability_tier": "high"
+  },
+  "Offline-Module": {
+    "image_id": "609",
+    "true_label": "Offline-Module",
+    "predicted_class": "Offline-Module",
+    "confidence": 0.920336127281189,
+    "reconstruction_error": 0.002488800324499607,
+    "is_anomaly_flagged": true,
+    "reliability_tier": "screening_only"
+  },
+  "Shadowing": {
+    "image_id": "2694",
+    "true_label": "Shadowing",
+    "predicted_class": "Shadowing",
+    "confidence": 0.9896344542503357,
+    "reconstruction_error": 0.000859595078509301,
+    "is_anomaly_flagged": false,
+    "reliability_tier": "screening_only"
+  },
+  "Soiling": {
+    "image_id": "8251",
+    "true_label": "Soiling",
+    "predicted_class": "Soiling",
+    "confidence": 0.8439787030220032,
+    "reconstruction_error": 0.003034304827451706,
+    "is_anomaly_flagged": true,
+    "reliability_tier": "screening_only"
+  },
+  "Vegetation": {
+    "image_id": "8482",
+    "true_label": "Vegetation",
+    "predicted_class": "Vegetation",
+    "confidence": 0.9984610080718994,
+    "reconstruction_error": 0.00418563699349761,
+    "is_anomaly_flagged": true,
+    "reliability_tier": "screening_only"
+  }
+}
