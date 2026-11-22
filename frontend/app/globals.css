@@ -32,6 +32,11 @@ body {
   animation: hero-wheel-counter 90s linear infinite;
 }
 
+.hero-wheel-spin.is-paused,
+.hero-wheel-spin.is-paused .hero-wheel-counter {
+  animation-play-state: paused;
+}
+
 @keyframes hero-wheel-spin {
   from {
     transform: rotate(0deg);

@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+
 const slices = [
   {
     label: "Thermal Inspection",
@@ -33,22 +37,37 @@ const slices = [
 
 export function HeroWheel() {
   const sliceAngle = 360 / slices.length;
+  const [active, setActive] = useState<number | null>(null);
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[540px]">
-      <div className="hero-wheel-spin absolute inset-0 max-xl:[contain:paint]">
+    <div
+      className="relative mx-auto aspect-square w-full max-w-[540px]"
+      onMouseLeave={() => setActive(null)}
+    >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-full shadow-[0_18px_46px_rgba(16,34,61,0.18)]"
+      />
+      <div
+        className={`hero-wheel-spin absolute inset-0 max-xl:[contain:paint] ${active !== null ? "is-paused" : ""}`}
+      >
         <div className="absolute inset-0 overflow-hidden rounded-full border border-black/[0.06] bg-card">
           {slices.map((slice, index) => {
             const start = index * sliceAngle;
             const end = start + sliceAngle;
+            const hovered = active === index;
+            const dimmed = active !== null && !hovered;
             return (
               <div
                 key={slice.label}
-                className="absolute inset-0 bg-cover bg-center"
+                className={`absolute inset-0 cursor-pointer bg-cover bg-center transition-[filter] duration-300 ${
+                  hovered ? "brightness-110" : dimmed ? "brightness-75" : ""
+                }`}
                 style={{
                   backgroundImage: `url(${slice.image})`,
                   clipPath: `polygon(50% 50%, ${wedgePoint(start)}, ${wedgePoint((start + end) / 2)}, ${wedgePoint(end)})`,
                 }}
+                onMouseEnter={() => setActive(index)}
               />
             );
           })}
@@ -56,25 +75,44 @@ export function HeroWheel() {
         </div>
         {slices.map((slice, index) => {
           const angle = index * sliceAngle + sliceAngle / 2;
-          const radius = 47;
-          const x = 50 + radius * Math.cos(((angle - 90) * Math.PI) / 180);
-          const y = 50 + radius * Math.sin(((angle - 90) * Math.PI) / 180);
+          const labelPoint = orbitPoint(angle, 44);
+          const markerPoint = orbitPoint(angle, 39);
+          const hovered = active === index;
+          const dimmed = active !== null && !hovered;
 
           return (
-            <div
-              key={`${slice.label}-label`}
-              className="absolute -translate-x-1/2 -translate-y-1/2 max-xl:invisible xl:visible"
-              style={{ left: `${x}%`, top: `${y}%` }}
-            >
-              <div className="hero-wheel-counter whitespace-nowrap rounded-full bg-charcoal px-3 py-1.5 text-[11px] text-white">
-                <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-amber" />
-                {slice.label}
+            <div key={`${slice.label}-label`}>
+              <span
+                aria-hidden
+                className={`absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber ring-2 ring-white max-xl:invisible xl:block ${
+                  dimmed ? "opacity-50" : ""
+                }`}
+                style={{ left: `${markerPoint.x}%`, top: `${markerPoint.y}%` }}
+              />
+              <div
+                className={`absolute max-xl:invisible xl:block ${dimmed ? "opacity-70" : ""}`}
+                style={{
+                  left: `${labelPoint.x}%`,
+                  top: `${labelPoint.y}%`,
+                  transform: "translate(-50%, -50%)",
+                }}
+                onMouseEnter={() => setActive(index)}
+              >
+                <div className="hero-wheel-counter">
+                  <div
+                    className={`cursor-pointer whitespace-nowrap rounded-full bg-charcoal px-3 py-1.5 text-[11px] text-white transition duration-300 ${
+                      hovered ? "scale-105 shadow-[0_8px_18px_rgba(16,34,61,0.28)]" : ""
+                    }`}
+                  >
+                    {slice.label}
+                  </div>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
-      <div className="absolute inset-[20%] z-10 grid place-items-center rounded-full bg-[#f7f7f5]">
+      <div className="pointer-events-none absolute inset-[20%] z-10 grid place-items-center rounded-full bg-[#f7f7f5]">
         <p className="text-center text-sm font-bold tracking-tight text-ink sm:text-base">
           SolarOps<span className="text-amber">AI</span>
         </p>
@@ -83,8 +121,15 @@ export function HeroWheel() {
   );
 }
 
+function orbitPoint(angle: number, radius: number) {
+  const radians = ((angle - 90) * Math.PI) / 180;
+  return {
+    x: 50 + radius * Math.cos(radians),
+    y: 50 + radius * Math.sin(radians),
+  };
+}
+
 function wedgePoint(angle: number) {
-  const x = 50 + 80 * Math.cos(((angle - 90) * Math.PI) / 180);
-  const y = 50 + 80 * Math.sin(((angle - 90) * Math.PI) / 180);
-  return `${x}% ${y}%`;
+  const point = orbitPoint(angle, 80);
+  return `${point.x}% ${point.y}%`;
 }
