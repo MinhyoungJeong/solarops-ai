@@ -6,34 +6,48 @@ export default function HomePage() {
   return (
     <div className="min-h-screen">
       <SiteHeader />
-      <main className="mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl items-center gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_1.05fr] lg:py-0">
-        <section className="max-w-xl">
-          <p className="text-xs uppercase tracking-[0.22em] text-muted">
-            Operations
-          </p>
-          <h1 className="mt-6 font-display text-5xl leading-[1.05] text-ink sm:text-6xl">
-            Your site.
-            <br />
-            Your intelligence.
-            <br />
-            Your plan, delivered.
-          </h1>
-          <p className="mt-6 max-w-md text-base leading-7 text-muted">
-            태양광 패널 열화상 이상탐지부터 발전영향 시뮬레이션, 시간제약
-            유지보수 최적화, AI Agent까지 한 화면에서 이어집니다.
-          </p>
-          <Link
-            href="/login"
-            className="mt-10 inline-flex items-center gap-2 rounded-full bg-amber px-5 py-3 text-sm font-medium text-white"
-          >
-            Get started
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-white/15 text-xs">
-              →
-            </span>
-          </Link>
-        </section>
-        <HeroWheel />
-      </main>
+      <section
+        className="relative min-h-[calc(100vh-4rem)] bg-cover bg-no-repeat bg-[center_68%]"
+        style={{
+          backgroundImage: "url('/soren-h-omfN1pW-n2Y-unsplash.jpg')",
+        }}
+      >
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-white/85 lg:bg-transparent lg:bg-[linear-gradient(90deg,rgba(255,255,255,0.92)_0%,rgba(255,255,255,0.86)_42%,rgba(255,255,255,0.62)_100%)]"
+        />
+        <main className="relative z-10 mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl items-center gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_1.05fr] lg:py-0">
+          <section className="max-w-xl">
+            <p className="text-xs uppercase tracking-[0.22em] text-muted">
+              Operations
+            </p>
+            <p className="mt-5 font-sans text-5xl font-extrabold leading-none tracking-tight text-ink sm:text-6xl">
+              SolarOps<span className="text-amber">AI</span>
+            </p>
+            <h1 className="mt-5 font-display text-2xl leading-snug text-ink sm:text-3xl">
+              From thermal images.
+              <br />
+              To actionable insights.
+              <br />
+              To smarter solar operations.
+            </h1>
+            <p className="mt-6 max-w-md text-base leading-7 text-muted">
+              태양광 패널 열화상 이상탐지부터 발전영향 시뮬레이션, 시간제약
+              유지보수 최적화, AI Agent까지 한 화면에서 이어집니다.
+            </p>
+            <Link
+              href="/login"
+              className="mt-10 inline-flex items-center gap-2 rounded-full bg-amber px-5 py-3 text-sm font-medium text-white"
+            >
+              Get started
+              <span className="grid h-7 w-7 place-items-center rounded-full bg-white/15 text-xs">
+                →
+              </span>
+            </Link>
+          </section>
+          <HeroWheel />
+        </main>
+      </section>
     </div>
   );
 }

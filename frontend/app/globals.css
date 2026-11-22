@@ -23,3 +23,36 @@ body {
     text-wrap: balance;
   }
 }
+
+.hero-wheel-spin {
+  animation: hero-wheel-spin 90s linear infinite;
+}
+
+.hero-wheel-counter {
+  animation: hero-wheel-counter 90s linear infinite;
+}
+
+@keyframes hero-wheel-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hero-wheel-counter {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-wheel-spin,
+  .hero-wheel-counter {
+    animation: none;
+  }
+}

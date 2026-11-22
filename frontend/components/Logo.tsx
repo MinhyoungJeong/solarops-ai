@@ -12,9 +12,9 @@ export function Logo({ href = "/", tone = "light", className = "" }: LogoProps) 
   return (
     <Link
       href={href}
-      className={`inline-flex items-baseline font-medium tracking-[0.18em] ${color} ${className}`}
+      className={`inline-flex items-baseline font-bold tracking-tight ${color} ${className}`}
     >
-      SolarOps-ai
+      SolarOps<span className="text-amber">AI</span>
     </Link>
   );
 }
