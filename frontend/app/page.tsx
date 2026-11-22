@@ -14,7 +14,7 @@ export default function HomePage() {
       >
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(255,255,255,0.9)_0%,rgba(255,255,255,0.78)_100%)] lg:bg-[linear-gradient(90deg,rgba(255,255,255,0.94)_0%,rgba(255,255,255,0.9)_46%,rgba(255,255,255,0.46)_74%,rgba(255,255,255,0.3)_100%)]"
+          className="hero-overlay pointer-events-none absolute inset-0"
         />
         <main className="relative z-10 mx-auto grid min-h-[calc(100vh-4rem)] max-w-6xl items-center gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_1.05fr] lg:py-0">
           <section className="max-w-xl">

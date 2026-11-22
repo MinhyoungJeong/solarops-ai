@@ -5,6 +5,33 @@
 :root {
   --background: #f7f7f5;
   --foreground: #111111;
+  --hero-overlay-a: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.65) 45%,
+    rgba(255, 255, 255, 0.35) 100%
+  );
+  --hero-overlay-b: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.8) 0%,
+    rgba(255, 255, 255, 0.7) 45%,
+    rgba(255, 255, 255, 0.55) 100%
+  );
+  --hero-overlay-clear: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.55) 34%,
+    rgba(255, 255, 255, 0.18) 68%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  /* Revert to A with var(--hero-overlay-a), or B with var(--hero-overlay-b). */
+  --hero-overlay: var(--hero-overlay-clear);
+  --hero-overlay-mobile: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.72) 45%,
+    rgba(255, 255, 255, 0.5) 100%
+  );
 }
 
 html,
@@ -21,6 +48,16 @@ body {
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+}
+
+.hero-overlay {
+  background-image: var(--hero-overlay-mobile);
+}
+
+@media (min-width: 1024px) {
+  .hero-overlay {
+    background-image: var(--hero-overlay);
   }
 }
 
