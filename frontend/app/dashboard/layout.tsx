@@ -6,9 +6,11 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen">
+    <div className="flex h-dvh flex-col overflow-hidden">
       <SiteHeader variant="app" />
-      <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8">{children}</main>
+      <main className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col overflow-hidden px-3 py-2 sm:px-4">
+        {children}
+      </main>
     </div>
   );
 }

@@ -1,4 +1,11 @@
-import type { AgentReply, OptimizeResult, Panel, PanelDetail } from "./types";
+import type {
+  AgentReply,
+  OptimizeResult,
+  Panel,
+  PanelDetail,
+  SafetyOptimizeResult,
+  SafetyScenarioSummary,
+} from "./types";
 
 export function getApiBaseUrl() {
   return process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
@@ -49,6 +56,27 @@ export async function optimizeMaintenance(availableMinutes: number) {
   return apiFetch<OptimizeResult>("/api/optimize", {
     method: "POST",
     body: JSON.stringify({ available_minutes: availableMinutes }),
+  });
+}
+
+export async function getSafetyScenarios() {
+  const body = await apiFetch<{ scenarios: SafetyScenarioSummary[] }>(
+    "/api/safety/scenarios",
+  );
+  return body.scenarios;
+}
+
+export async function optimizeSafetyInspection(
+  availableMinutes: number,
+  scenarioIds: string[],
+) {
+  return apiFetch<SafetyOptimizeResult>("/api/safety/optimize", {
+    method: "POST",
+    body: JSON.stringify({
+      scenario_ids: scenarioIds,
+      available_minutes: availableMinutes,
+      optimization_mode: "safety_inspection",
+    }),
   });
 }
 

@@ -20,8 +20,8 @@ export function SiteHeader({ variant = "marketing" }: SiteHeaderProps) {
   const links = variant === "app" ? appLinks : marketingLinks;
 
   return (
-    <header className="sticky top-0 z-30 bg-charcoal text-white">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
+    <header className="sticky top-0 z-30 shrink-0 bg-charcoal text-white">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between px-4 sm:px-6">
         <Logo />
         <nav className="hidden items-center gap-8 text-sm text-white/80 md:flex">
           {links.map((link) => (
