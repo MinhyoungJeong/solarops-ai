@@ -3,4 +3,5 @@ uvicorn[standard]
 python-dotenv
 numpy
 pillow
-tensorflow==2.16.2
+torch==2.8.0
+timm==1.0.30

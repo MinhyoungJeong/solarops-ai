@@ -7,6 +7,9 @@ export type Panel = {
   fault_type: string | null;
   confidence: number | null;
   reliability_tier?: string;
+  display?: string;
+  candidate_set?: string[];
+  message?: string;
 };
 
 export type PanelDetail = {
@@ -15,6 +18,13 @@ export type PanelDetail = {
   fault_type: string | null;
   confidence: number | null;
   predicted_class?: string;
+  top1?: string;
+  top1_prob?: number;
+  candidate_set?: string[];
+  set_size?: number;
+  display?: string;
+  shown_candidates?: string[];
+  message?: string;
   reconstruction_error?: number;
   is_anomaly_flagged?: boolean;
   reliability_tier?: string;

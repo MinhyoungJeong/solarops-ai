@@ -1,0 +1,15 @@
+﻿image_id,file,true_label,top1,top1_prob,candidate_set,set_size,display,truth_in_set,demo_category
+93,demo_images/93.jpg,Offline-Module,Offline-Module,0.763,Offline-Module,1,single,True,single_correct
+1471,demo_images/1471.jpg,Diode,Diode,0.9817,Diode,1,single,True,single_correct
+4057,demo_images/4057.jpg,Cell-Multi,Cell-Multi,0.9537,Cell-Multi,1,single,True,single_correct
+6957,demo_images/6957.jpg,Hot-Spot,Hot-Spot,0.8412,Hot-Spot,1,single,True,single_correct
+817,demo_images/817.jpg,Offline-Module,Offline-Module,0.5621,Offline-Module|No-Anomaly,2,top2,True,top2_truth_in_set
+2081,demo_images/2081.jpg,Diode,Diode,0.6984,Diode|Hot-Spot,2,top2,True,top2_truth_in_set
+4662,demo_images/4662.jpg,Cell-Multi,Cell-Multi,0.2799,Cell-Multi|Cell,2,top2,True,top2_truth_in_set
+6795,demo_images/6795.jpg,Hot-Spot,Hot-Spot-Multi,0.6374,Hot-Spot-Multi|Hot-Spot,2,top2,True,top2_truth_in_set
+9085,demo_images/9085.jpg,Vegetation,Vegetation,0.2964,Vegetation|Cell-Multi,2,top2,True,top2_truth_in_set
+184,demo_images/184.jpg,Offline-Module,Vegetation,0.312,Vegetation|Cell|No-Anomaly,3,uncertain,False,uncertain_3plus
+3958,demo_images/3958.jpg,Cell-Multi,Cell-Multi,0.4321,Cell-Multi|Cell|Vegetation,3,uncertain,True,uncertain_3plus
+6779,demo_images/6779.jpg,Hot-Spot,Cell-Multi,0.3992,Cell-Multi|Vegetation|Cell,3,uncertain,False,uncertain_3plus
+639,demo_images/639.jpg,Offline-Module,No-Anomaly,0.7479,No-Anomaly,1,single,False,missed_truth_not_in_set
+1754,demo_images/1754.jpg,Diode,Cell-Multi,0.6813,Cell-Multi,1,single,False,missed_truth_not_in_set

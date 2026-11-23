@@ -1,4 +1,4 @@
-"""Module 1·2 — CNN/AutoEncoder inference. See inference.py."""
+"""Module 1 — E0 Swin-Tiny + conformal inference. See inference.py."""
 
 from app.services.inference import infer_image
 

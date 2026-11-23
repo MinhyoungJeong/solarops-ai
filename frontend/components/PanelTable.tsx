@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatConfidence } from "@/lib/format";
 import type { Panel } from "@/lib/types";
+import { DisplayModeBadge } from "./DisplayModeBadge";
 import { StatusBadge } from "./StatusBadge";
 
 export function PanelTable({ panels }: { panels: Panel[] }) {
@@ -12,7 +13,10 @@ export function PanelTable({ panels }: { panels: Panel[] }) {
             <th className="px-5 py-4 font-medium">Panel</th>
             <th className="px-5 py-4 font-medium">Status</th>
             <th className="hidden px-5 py-4 font-medium md:table-cell">
-              Fault type
+              1순위
+            </th>
+            <th className="hidden px-5 py-4 font-medium lg:table-cell">
+              표시 모드
             </th>
             <th className="hidden px-5 py-4 font-medium sm:table-cell">
               Confidence
@@ -32,6 +36,9 @@ export function PanelTable({ panels }: { panels: Panel[] }) {
               </td>
               <td className="hidden px-5 py-4 text-muted md:table-cell">
                 {panel.fault_type ?? "—"}
+              </td>
+              <td className="hidden px-5 py-4 lg:table-cell">
+                <DisplayModeBadge display={panel.display} />
               </td>
               <td className="hidden px-5 py-4 text-ink sm:table-cell">
                 {formatConfidence(panel.confidence)}

@@ -14,7 +14,7 @@ type ChatMessage = {
 
 const starter: ChatMessage = {
   role: "agent",
-  text: "Ask for a maintenance priority, a 180-minute window, or a panel-level recommendation. Detection labels come from the trained models; recovery kW is a literature simulation.",
+  text: "Ask for a maintenance priority, a 180-minute window, or a panel-level recommendation. Detection labels come from SolarOpsPredictor; recovery kW is a literature simulation.",
 };
 
 export function AgentChat() {

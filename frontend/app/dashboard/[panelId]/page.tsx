@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DisplayModeBadge } from "@/components/DisplayModeBadge";
 import { PriorityBadge } from "@/components/PriorityBadge";
 import { ScreeningBadge } from "@/components/ScreeningBadge";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -23,7 +24,11 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
   const locationLine = [panel.location, panel.string_id]
     .filter(Boolean)
     .join(" · ");
-  const showScreening = panel.reliability_tier === "screening_only";
+  const showScreening =
+    panel.display === "top2" ||
+    panel.display === "uncertain" ||
+    panel.reliability_tier === "screening_only";
+  const candidateSet = panel.candidate_set ?? [];
 
   return (
     <div className="space-y-8">
@@ -50,60 +55,53 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
             <p className="text-xs uppercase tracking-[0.16em] text-muted">
               Detection
             </p>
-            <p className="mt-2 text-sm text-muted">
-              CNN / AutoEncoder output from the stored thermal frame.
+            <p className="mt-2 text-sm leading-6 text-ink">
+              {panel.message ?? "SolarOpsPredictor output from the stored thermal frame."}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {panel.status ? <StatusBadge status={panel.status} /> : null}
+              <DisplayModeBadge display={panel.display} />
               <PriorityBadge priority={panel.priority} />
             </div>
             <dl className="mt-6 grid gap-4 sm:grid-cols-2">
               <div>
                 <dt className="text-xs uppercase tracking-[0.14em] text-muted">
-                  Predicted class
+                  1순위
                 </dt>
                 <dd className="mt-1 text-ink">
-                  {panel.predicted_class ?? panel.fault_type ?? "None"}
+                  {panel.top1 ?? panel.predicted_class ?? panel.fault_type ?? "None"}
                 </dd>
               </div>
               <div>
                 <dt className="text-xs uppercase tracking-[0.14em] text-muted">
-                  Confidence
+                  1순위 확률
                 </dt>
                 <dd className="mt-1 text-ink">
-                  {formatConfidence(panel.confidence)}
+                  {formatConfidence(panel.top1_prob ?? panel.confidence)}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs uppercase tracking-[0.14em] text-muted">
+                  후보 집합
+                </dt>
+                <dd className="mt-1 text-ink">
+                  {candidateSet.length > 0 ? candidateSet.join(", ") : "—"}
                 </dd>
               </div>
               <div>
                 <dt className="text-xs uppercase tracking-[0.14em] text-muted">
-                  Reconstruction error
+                  표시 모드
                 </dt>
-                <dd className="mt-1 text-ink">
-                  {panel.reconstruction_error != null
-                    ? panel.reconstruction_error.toExponential(3)
-                    : "—"}
-                </dd>
+                <dd className="mt-1 text-ink">{panel.display ?? "—"}</dd>
               </div>
               <div>
                 <dt className="text-xs uppercase tracking-[0.14em] text-muted">
-                  AE anomaly flag
+                  안내 문구
                 </dt>
-                <dd className="mt-1 text-ink">
-                  {panel.is_anomaly_flagged ? "Flagged" : "Not flagged"}
+                <dd className="mt-1 text-sm leading-6 text-ink">
+                  {panel.message ?? "—"}
                 </dd>
               </div>
-              {panel.status === "unknown_anomaly" ? (
-                <div className="sm:col-span-2">
-                  <dt className="text-xs uppercase tracking-[0.14em] text-muted">
-                    Unknown-fault note
-                  </dt>
-                  <dd className="mt-1 text-sm leading-6 text-ink">
-                    LCO-CNN assigns a known class because it never saw this
-                    fault type. The AutoEncoder, trained only on No-Anomaly
-                    frames, flags the reconstruction error instead.
-                  </dd>
-                </div>
-              ) : null}
             </dl>
           </div>
 

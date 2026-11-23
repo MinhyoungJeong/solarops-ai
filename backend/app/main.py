@@ -6,7 +6,9 @@ from fastapi.staticfiles import StaticFiles
 
 from app.routers import agent, optimize, panels
 
-GALLERY_DIR = Path(__file__).resolve().parents[1] / "ml" / "demo_gallery"
+GALLERY_DIR = (
+    Path(__file__).resolve().parents[1] / "ml" / "solarops_model" / "demo_images"
+)
 
 app = FastAPI(
     title="SolarOps-ai",

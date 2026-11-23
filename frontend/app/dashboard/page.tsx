@@ -57,12 +57,12 @@ export default async function DashboardPage() {
             <StatCard
               label="Known Anomaly"
               value={stats.knownAnomaly}
-              hint="Classified by the trained CNN"
+              hint="display = single 또는 top2"
             />
             <StatCard
               label="Unknown Anomaly"
               value={stats.unknownAnomaly}
-              hint="AutoEncoder residual only"
+              hint="display = uncertain, 현장 확인"
             />
           </section>
 

@@ -2,7 +2,7 @@
 
 태양광 패널 열화상 이상탐지 → 발전영향 시뮬레이션 → 유지보수 시간제약 최적화 → AI Agent로 이어지는 의사결정 지원 웹 서비스.
 
-탐지(CNN / LCO-CNN / AutoEncoder)는 `backend/ml/models`의 학습 가중치로 실제 추론합니다. 발전량·정비시간은 문헌 기반 시뮬레이션이며, 화면에도 그렇게 표시합니다. Supabase는 이후 단계에서 붙입니다.
+탐지는 `backend/ml/solarops_model`의 E0 Swin-Tiny + conformal Top-2 (`SolarOpsPredictor.predict()`)입니다. 재학습·temperature/qhat 재계산은 하지 않습니다. 발전량·정비시간은 문헌 기반 시뮬레이션이며, 화면에도 그렇게 표시합니다. Supabase는 이후 단계에서 붙입니다.
 
 ## 레포 구조
 
@@ -38,7 +38,7 @@ npm run dev
 
 브라우저에서 [http://localhost:3000](http://localhost:3000)을 엽니다.
 
-백엔드 (Python 3.9–3.12 권장. 시스템 Python 3.14에는 TensorFlow 휠이 없습니다):
+백엔드 (Python 3.9–3.12 권장. 패키지 문서의 torch 2.14.1은 현재 PyPI에 없어 `torch==2.8.0` + `timm==1.0.30`으로 체크포인트를 로드합니다. 전처리·T·qhat은 바꾸지 않습니다):
 
 ```bash
 cd backend

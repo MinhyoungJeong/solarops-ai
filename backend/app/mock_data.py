@@ -77,117 +77,28 @@ SIM_BY_CLASS: dict[str, dict[str, Any]] = {
     },
 }
 
+# TEST-split demo images from solarops_model/demo_manifest.csv
 PANEL_META: list[dict[str, Any]] = [
-    {
-        "id": "PV-6225",
-        "image_name": "6225_Cell.jpg",
-        "true_label": "Cell",
-        "unknown": False,
-        "location": "Array A · Row 2",
-        "string_id": "S-A25",
-    },
-    {
-        "id": "PV-4538",
-        "image_name": "4538_Cell-Multi.jpg",
-        "true_label": "Cell-Multi",
-        "unknown": False,
-        "location": "Array A · Row 4",
-        "string_id": "S-A38",
-    },
-    {
-        "id": "PV-7655",
-        "image_name": "7655_Cracking.jpg",
-        "true_label": "Cracking",
-        "unknown": False,
-        "location": "Array B · Row 1",
-        "string_id": "S-B55",
-    },
-    {
-        "id": "PV-2289",
-        "image_name": "2289_Diode.jpg",
-        "true_label": "Diode",
-        "unknown": False,
-        "location": "Array B · Row 3",
-        "string_id": "S-B89",
-    },
-    {
-        "id": "PV-951",
-        "image_name": "951_Diode-Multi.jpg",
-        "true_label": "Diode-Multi",
-        "unknown": False,
-        "location": "Array C · Row 1",
-        "string_id": "S-C51",
-    },
-    {
-        "id": "PV-6969",
-        "image_name": "6969_Hot-Spot.jpg",
-        "true_label": "Hot-Spot",
-        "unknown": False,
-        "location": "Array C · Row 3",
-        "string_id": "S-C69",
-    },
-    {
-        "id": "PV-8034",
-        "image_name": "8034_Hot-Spot-Multi.jpg",
-        "true_label": "Hot-Spot-Multi",
-        "unknown": False,
-        "location": "Array D · Row 1",
-        "string_id": "S-D34",
-    },
-    {
-        "id": "PV-17540",
-        "image_name": "17540_No-Anomaly.jpg",
-        "true_label": "No-Anomaly",
-        "unknown": False,
-        "location": "Array D · Row 4",
-        "string_id": "S-D40",
-    },
-    {
-        "id": "PV-609",
-        "image_name": "609_Offline-Module.jpg",
-        "true_label": "Offline-Module",
-        "unknown": False,
-        "location": "Array E · Row 1",
-        "string_id": "S-E09",
-    },
-    {
-        "id": "PV-2694",
-        "image_name": "2694_Shadowing.jpg",
-        "true_label": "Shadowing",
-        "unknown": False,
-        "location": "Array E · Row 3",
-        "string_id": "S-E94",
-    },
-    {
-        "id": "PV-8251",
-        "image_name": "8251_Soiling.jpg",
-        "true_label": "Soiling",
-        "unknown": False,
-        "location": "Array F · Row 2",
-        "string_id": "S-F51",
-    },
-    {
-        "id": "PV-8482",
-        "image_name": "8482_Vegetation.jpg",
-        "true_label": "Vegetation",
-        "unknown": False,
-        "location": "Array F · Row 5",
-        "string_id": "S-F82",
-    },
-    {
-        "id": "PV-945",
-        "image_name": "945_Diode-Multi_UNKNOWN.jpg",
-        "true_label": "Diode-Multi",
-        "unknown": True,
-        "location": "Array G · Row 1",
-        "string_id": "S-G45",
-    },
+    {"id": "PV-93", "image_name": "93.jpg", "true_label": "Offline-Module", "location": "Array A · Row 1", "string_id": "S-A93"},
+    {"id": "PV-1471", "image_name": "1471.jpg", "true_label": "Diode", "location": "Array A · Row 2", "string_id": "S-A71"},
+    {"id": "PV-4057", "image_name": "4057.jpg", "true_label": "Cell-Multi", "location": "Array B · Row 1", "string_id": "S-B57"},
+    {"id": "PV-6957", "image_name": "6957.jpg", "true_label": "Hot-Spot", "location": "Array B · Row 3", "string_id": "S-B57H"},
+    {"id": "PV-817", "image_name": "817.jpg", "true_label": "Offline-Module", "location": "Array C · Row 1", "string_id": "S-C17"},
+    {"id": "PV-2081", "image_name": "2081.jpg", "true_label": "Diode", "location": "Array C · Row 2", "string_id": "S-C81"},
+    {"id": "PV-4662", "image_name": "4662.jpg", "true_label": "Cell-Multi", "location": "Array D · Row 1", "string_id": "S-D62"},
+    {"id": "PV-6795", "image_name": "6795.jpg", "true_label": "Hot-Spot", "location": "Array D · Row 3", "string_id": "S-D95"},
+    {"id": "PV-9085", "image_name": "9085.jpg", "true_label": "Vegetation", "location": "Array E · Row 1", "string_id": "S-E85"},
+    {"id": "PV-184", "image_name": "184.jpg", "true_label": "Offline-Module", "location": "Array E · Row 2", "string_id": "S-E84"},
+    {"id": "PV-3958", "image_name": "3958.jpg", "true_label": "Cell-Multi", "location": "Array F · Row 1", "string_id": "S-F58"},
+    {"id": "PV-6779", "image_name": "6779.jpg", "true_label": "Hot-Spot", "location": "Array F · Row 3", "string_id": "S-F79"},
+    {"id": "PV-639", "image_name": "639.jpg", "true_label": "Offline-Module", "location": "Array G · Row 1", "string_id": "S-G39"},
+    {"id": "PV-1754", "image_name": "1754.jpg", "true_label": "Diode", "location": "Array G · Row 2", "string_id": "S-G54"},
 ]
 
 _INFERENCE_CACHE: dict[str, dict[str, Any]] = {}
 
 
-def _simulation_fields(true_label: str, unknown: bool) -> dict[str, Any]:
+def _simulation_fields(true_label: str, unknown: bool = False) -> dict[str, Any]:
     if unknown or true_label == "No-Anomaly":
         expected = 4.1
         return {
@@ -219,21 +130,18 @@ def _simulation_fields(true_label: str, unknown: bool) -> dict[str, Any]:
 def _detect(meta: dict[str, Any]) -> dict[str, Any]:
     panel_id = meta["id"]
     if panel_id not in _INFERENCE_CACHE:
-        image_path = GALLERY_DIR / meta["image_name"]
-        _INFERENCE_CACHE[panel_id] = infer_image(
-            image_path, unknown=bool(meta["unknown"])
-        )
+        _INFERENCE_CACHE[panel_id] = infer_image(GALLERY_DIR / meta["image_name"])
     return _INFERENCE_CACHE[panel_id]
 
 
 def _compose(meta: dict[str, Any]) -> dict[str, Any]:
     detection = _detect(meta)
-    unknown = bool(meta["unknown"])
     predicted = detection["predicted_class"]
+    display = detection["display"]
 
-    if unknown:
+    if display == "uncertain":
         status = "unknown_anomaly"
-        fault_type = None
+        fault_type = predicted
     elif predicted == "No-Anomaly":
         status = "normal"
         fault_type = None
@@ -247,8 +155,13 @@ def _compose(meta: dict[str, Any]) -> dict[str, Any]:
         "fault_type": fault_type,
         "confidence": detection["confidence"],
         "predicted_class": predicted,
-        "reconstruction_error": detection["reconstruction_error"],
-        "is_anomaly_flagged": detection["is_anomaly_flagged"],
+        "top1": detection["top1"],
+        "top1_prob": detection["top1_prob"],
+        "candidate_set": detection["candidate_set"],
+        "set_size": detection["set_size"],
+        "display": display,
+        "shown_candidates": detection["shown_candidates"],
+        "message": detection["message"],
         "reliability_tier": detection["reliability_tier"],
         "inference_model": detection["inference_model"],
         "inference_source": detection["inference_source"],
@@ -257,7 +170,7 @@ def _compose(meta: dict[str, Any]) -> dict[str, Any]:
         "location": meta["location"],
         "string_id": meta["string_id"],
         "is_simulated": False,
-        **_simulation_fields(meta["true_label"], unknown),
+        **_simulation_fields(meta["true_label"]),
     }
 
 
@@ -272,6 +185,9 @@ def list_panels() -> list[dict[str, Any]]:
                 "fault_type": panel["fault_type"],
                 "confidence": panel["confidence"],
                 "reliability_tier": panel["reliability_tier"],
+                "display": panel["display"],
+                "candidate_set": panel["candidate_set"],
+                "message": panel["message"],
             }
         )
     return rows
@@ -292,7 +208,9 @@ KNAPSACK_CLASSES = {"Hot-Spot", "Cracking", "Shadowing", "Soiling"}
 def optimize_maintenance(available_minutes: int) -> dict[str, Any]:
     candidates = []
     for meta in PANEL_META:
-        if meta["unknown"] or meta["true_label"] not in KNAPSACK_CLASSES:
+        if meta["true_label"] not in KNAPSACK_CLASSES:
+            continue
+        if _detect(meta)["display"] == "uncertain":
             continue
         sim = _simulation_fields(meta["true_label"], unknown=False)
         recovery = sim["expected_recovery_kw"]
@@ -341,10 +259,14 @@ def get_agent_reply(question: str) -> dict[str, Any]:
     critical = [
         meta["id"]
         for meta in PANEL_META
-        if not meta["unknown"]
-        and SIM_BY_CLASS.get(meta["true_label"], {}).get("priority") == "critical"
+        if SIM_BY_CLASS.get(meta["true_label"], {}).get("priority") == "critical"
+        and _detect(meta)["display"] != "uncertain"
     ]
-    unknown = [meta["id"] for meta in PANEL_META if meta["unknown"]]
+    unknown = [
+        meta["id"]
+        for meta in PANEL_META
+        if _detect(meta)["display"] == "uncertain"
+    ]
     normalized = question.lower()
     asks_optimize = any(
         token in normalized
@@ -356,11 +278,11 @@ def get_agent_reply(question: str) -> dict[str, Any]:
         selected_ids = [panel["id"] for panel in result["selected_panels"]]
         return {
             "answer": (
-                "Simulated operational scenario: detection labels come from the "
-                "trained CNN/AE, but recovery kW and repair minutes are literature "
-                f"assumptions. With a 180-minute window the knapsack selects "
-                f"{', '.join(selected_ids)}. Combined estimated recovery is "
-                f"{result['total_recovery_kw']} kW. Unknown anomalies stay queued."
+                "Simulated operational scenario: detection labels come from E0 "
+                "Swin-Tiny + conformal Top-2, but recovery kW and repair minutes "
+                "are literature assumptions. With a 180-minute window the knapsack "
+                f"selects {', '.join(selected_ids)}. Combined estimated recovery is "
+                f"{result['total_recovery_kw']} kW. Uncertain panels stay queued."
             ),
             "tools_called": ["get_panels", "simulate_energy", "optimize"],
             "recommended_panels": selected_ids,
@@ -369,11 +291,11 @@ def get_agent_reply(question: str) -> dict[str, Any]:
 
     return {
         "answer": (
-            "Detection is from the trained models. "
-            f"{', '.join(critical)} is the highest-priority simulated repair "
-            f"(Hot-Spot). Unknown anomaly queued separately: {', '.join(unknown)}. "
-            "Generation-impact figures are literature-based estimates, not "
-            "field meter readings."
+            "Detection is from SolarOpsPredictor (E0 Swin-Tiny + conformal). "
+            f"{', '.join(critical) or 'None'} is the highest-priority simulated "
+            f"repair (Hot-Spot). Uncertain panels queued separately: "
+            f"{', '.join(unknown) or 'None'}. Generation-impact figures are "
+            "literature-based estimates, not field meter readings."
         ),
         "tools_called": ["get_panels", "simulate_energy"],
         "recommended_panels": [*critical, *unknown],
