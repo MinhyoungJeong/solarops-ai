@@ -6,7 +6,12 @@ import { Html, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { SafetyOptimizeAsset } from "@/lib/types";
-import { type GradeFilter, type SiteId } from "@/lib/site-layout";
+import { CIRCUIT_PLACEMENTS, type GradeFilter, type SiteId } from "@/lib/site-layout";
+import type { DayPeriod, MoonState } from "@/lib/solar";
+import type { WeatherCondition } from "@/lib/weather-types";
+import { composeLook } from "@/lib/weather-look";
+import { makeForestTexture, makeMountainLayers } from "@/lib/mountain-terrain";
+import { WeatherEnvironment } from "@/components/ops/WeatherEnvironment";
 import {
   PANEL_D,
   PANEL_THICK,
@@ -14,8 +19,8 @@ import {
   cellForScenario,
   getPlant,
   type LayoutModule,
+  type PlantModel,
   type PropBox,
-  type TreeSpec,
 } from "@/lib/plant-geometry";
 
 function matchesFilter(asset: SafetyOptimizeAsset | undefined, filter: GradeFilter) {
@@ -28,15 +33,12 @@ function matchesFilter(asset: SafetyOptimizeAsset | undefined, filter: GradeFilt
 }
 
 function overlayTone(asset: SafetyOptimizeAsset | undefined) {
+  if (!asset || asset.safety_grade === "A") return null;
   const review =
-    asset?.cp_status === "top2" || asset?.cp_status === "uncertain" || asset?.in_needs_review;
-  if (review && asset?.safety_grade !== "A") {
-    return { color: "#7c3aed", mark: "?", pulse: true };
-  }
-  if (asset?.safety_grade === "A") return { color: "#dc2626", mark: "A", pulse: true };
-  if (asset?.safety_grade === "B") return { color: "#e07a20", mark: "B", pulse: true };
-  if (asset?.safety_grade === "C") return { color: "#ca8a04", mark: "C", pulse: true };
-  if (review) return { color: "#7c3aed", mark: "?", pulse: false };
+    asset.cp_status === "top2" || asset.cp_status === "uncertain" || asset.in_needs_review;
+  if (review) return { color: "#eab308", mark: "?", pulse: true, glow: 0.28 };
+  if (asset.safety_grade === "B") return { color: "#e07a20", mark: "B", pulse: true, glow: 0.32 };
+  if (asset.safety_grade === "C") return { color: "#ca8a04", mark: "C", pulse: false, glow: 0.12 };
   return null;
 }
 
@@ -45,23 +47,48 @@ function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function makeNoiseCanvas(size: number, c0: string, c1: string, c2: string) {
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function paintTerrain(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  seed: number,
+  palette: string[],
+) {
+  const rand = mulberry32(seed);
+  ctx.fillStyle = palette[0];
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 90; i += 1) {
+    ctx.beginPath();
+    ctx.fillStyle = palette[1 + Math.floor(rand() * (palette.length - 1))];
+    ctx.globalAlpha = 0.12 + rand() * 0.28;
+    ctx.ellipse(rand() * size, rand() * size, 12 + rand() * 48, 8 + rand() * 36, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < size * 14; i += 1) {
+    ctx.fillStyle = palette[1 + Math.floor(rand() * (palette.length - 1))];
+    ctx.globalAlpha = 0.08 + rand() * 0.22;
+    ctx.fillRect(rand() * size, rand() * size, 1 + rand() * 3, 1 + rand() * 3);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function makeNoiseCanvas(size: number, palette: string[], seed: number) {
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) return canvas;
-  ctx.fillStyle = c0;
-  ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < size * 18; i += 1) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    const r = 0.6 + Math.random() * 2.4;
-    ctx.fillStyle = Math.random() > 0.5 ? c1 : c2;
-    ctx.globalAlpha = 0.12 + Math.random() * 0.22;
-    ctx.fillRect(x, y, r, r);
-  }
-  ctx.globalAlpha = 1;
+  paintTerrain(ctx, size, seed, palette);
   return canvas;
 }
 
@@ -94,8 +121,10 @@ function makeCellCanvas() {
   return canvas;
 }
 
-const makeGrassCanvas = () => makeNoiseCanvas(256, "#6e7d52", "#5d6c45", "#829265");
-const makeGravelCanvas = () => makeNoiseCanvas(128, "#b7aa93", "#9d917d", "#cfc3ad");
+const makeEarthCanvas = () =>
+  makeNoiseCanvas(512, ["#cbb892", "#b79a72", "#d8c7a4", "#9a7d58", "#e2d3b4", "#6f7a52", "#8b7354"], 17);
+const makeGravelCanvas = () =>
+  makeNoiseCanvas(256, ["#b7aa93", "#9d917d", "#cfc3ad", "#8a7b66"], 8);
 
 function useCanvasTexture(factory: () => HTMLCanvasElement, repeatX = 1, repeatY = 1) {
   const texture = useMemo(() => {
@@ -103,7 +132,10 @@ function useCanvasTexture(factory: () => HTMLCanvasElement, repeatX = 1, repeatY
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
-    tex.anisotropy = 4;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 8;
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }, [factory, repeatX, repeatY]);
@@ -148,44 +180,6 @@ function InstancedBoxes({
       <boxGeometry args={[1, 1, 1]} />
       <meshStandardMaterial roughness={0.82} metalness={0.04} />
     </instancedMesh>
-  );
-}
-
-function Trees({ trees }: { trees: TreeSpec[] }) {
-  const trunkRef = useRef<THREE.InstancedMesh>(null);
-  const crownRef = useRef<THREE.InstancedMesh>(null);
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-
-  useLayoutEffect(() => {
-    const trunks = trunkRef.current;
-    const crowns = crownRef.current;
-    if (!trunks || !crowns) return;
-    trees.forEach((tree, index) => {
-      dummy.position.set(tree.x, 0.55 * tree.scale, tree.z);
-      dummy.scale.set(tree.scale, tree.scale, tree.scale);
-      dummy.rotation.set(0, index * 0.7, 0);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(index, dummy.matrix);
-      dummy.position.set(tree.x, 1.55 * tree.scale, tree.z);
-      dummy.updateMatrix();
-      crowns.setMatrixAt(index, dummy.matrix);
-    });
-    trunks.instanceMatrix.needsUpdate = true;
-    crowns.instanceMatrix.needsUpdate = true;
-  }, [dummy, trees]);
-
-  if (trees.length === 0) return null;
-  return (
-    <>
-      <instancedMesh ref={trunkRef} args={[undefined, undefined, trees.length]} castShadow>
-        <cylinderGeometry args={[0.11, 0.16, 1.15, 5]} />
-        <meshStandardMaterial color="#5b4638" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh ref={crownRef} args={[undefined, undefined, trees.length]} castShadow>
-        <coneGeometry args={[0.85, 1.8, 6]} />
-        <meshStandardMaterial color="#3d5638" roughness={0.9} />
-      </instancedMesh>
-    </>
   );
 }
 
@@ -284,6 +278,7 @@ function HazardLayer({
               cell={cell}
               color={tone.color}
               selected={selected}
+              glow={tone.glow}
               pulseRef={pulse}
               onSelect={() => onSelect(cell.scenarioId!)}
             />
@@ -296,9 +291,9 @@ function HazardLayer({
               <button
                 type="button"
                 onClick={() => onSelect(cell.scenarioId!)}
-                className={`grid h-7 w-7 place-items-center rounded-full text-[11px] font-semibold text-white shadow ${
+                className={`grid h-8 w-8 place-items-center rounded-full text-xs font-semibold text-white shadow ${
                   selected ? "ring-2 ring-white" : ""
-                } ${!reduce && tone.pulse ? "ops-pulse" : ""}`}
+                } ${!reduce && tone.pulse ? (tone.mark === "?" ? "ops-pulse-gold" : "ops-pulse-amber") : ""}`}
                 style={{ background: tone.color }}
               >
                 {tone.mark}
@@ -315,12 +310,14 @@ function HazardMesh({
   cell,
   color,
   selected,
+  glow,
   pulseRef,
   onSelect,
 }: {
   cell: LayoutModule;
   color: string;
   selected: boolean;
+  glow: number;
   pulseRef: MutableRefObject<number>;
   onSelect: () => void;
 }) {
@@ -331,29 +328,152 @@ function HazardMesh({
   );
   useFrame(() => {
     if (!material.current) return;
-    material.current.emissiveIntensity = selected ? 0.95 : pulseRef.current;
-    material.current.opacity = selected ? 0.5 : 0.28 + pulseRef.current * 0.15;
+    const wave = pulseRef.current;
+    material.current.emissiveIntensity = selected ? 1.35 : 0.55 + wave * 1.1;
+    material.current.opacity = selected ? 0.58 : 0.22 + wave * 0.28;
   });
+  const pad = 0.12 + glow;
   return (
     <mesh
-      position={[cell.position.x, cell.position.y + 0.02, cell.position.z]}
+      position={[cell.position.x, cell.position.y + 0.03, cell.position.z]}
       rotation={euler}
       onClick={(event) => {
         event.stopPropagation();
         onSelect();
       }}
     >
-      <boxGeometry args={[PANEL_W + 0.1, PANEL_THICK + 0.03, PANEL_D + 0.1]} />
+      <boxGeometry args={[PANEL_W + pad, PANEL_THICK + 0.04, PANEL_D + pad]} />
       <meshStandardMaterial
         ref={material}
         color={color}
         emissive={color}
-        emissiveIntensity={selected ? 0.9 : 0.45}
+        emissiveIntensity={0.7}
         transparent
-        opacity={0.34}
+        opacity={0.4}
         depthWrite={false}
       />
     </mesh>
+  );
+}
+
+function CircuitRiskRange({
+  plant,
+  assets,
+  filter,
+  selectedId,
+  onSelect,
+}: {
+  plant: PlantModel;
+  assets: Map<string, SafetyOptimizeAsset>;
+  filter: GradeFilter;
+  selectedId: string | null;
+  onSelect: (scenarioId: string) => void;
+}) {
+  const circuits = CIRCUIT_PLACEMENTS[plant.siteId]
+    .map((item) => assets.get(item.scenarioId))
+    .filter(
+      (asset): asset is SafetyOptimizeAsset =>
+        asset != null && asset.safety_grade === "A",
+    );
+  const visible = filter === "all" || filter === "A" || filter === "B";
+  const primary = circuits.find((asset) => asset.scenario_id === selectedId) ?? circuits[0];
+  const reduce = prefersReducedMotion();
+  const selected = Boolean(primary && selectedId === primary.scenario_id);
+  const wash = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: "#dc2626",
+        transparent: true,
+        opacity: 0.07,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+    [],
+  );
+  const rim = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: "#dc2626",
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      }),
+    [],
+  );
+  useFrame(({ clock }) => {
+    const wave = reduce ? 0.5 : 0.38 + Math.sin(clock.elapsedTime * 1.35) * 0.18;
+    wash.opacity = 0.05 + wave * 0.05;
+    rim.opacity = (selected ? 0.58 : 0.4) + wave * 0.26;
+  });
+  useEffect(() => {
+    return () => {
+      wash.dispose();
+      rim.dispose();
+    };
+  }, [wash, rim]);
+
+  if (!primary || !visible) return null;
+
+  const pad = 10.5;
+  const { minX, maxX, minZ, maxZ } = plant.extent;
+  const x0 = minX - pad;
+  const x1 = maxX + pad;
+  const z0 = minZ - pad;
+  const z1 = maxZ + pad;
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  const w = x1 - x0;
+  const d = z1 - z0;
+  const t = 0.55;
+  const h = 1.65;
+  const skipRay = () => {};
+
+  return (
+    <group>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[cx, 0.07, cz]}
+        renderOrder={1}
+        material={wash}
+        raycast={skipRay}
+      >
+        <planeGeometry args={[w, d]} />
+      </mesh>
+      {[
+        { x: cx, z: z0, w, d: t },
+        { x: cx, z: z1, w, d: t },
+        { x: x0, z: cz, w: t, d },
+        { x: x1, z: cz, w: t, d },
+      ].map((wall, index) => (
+        <mesh
+          key={index}
+          position={[wall.x, h / 2, wall.z]}
+          renderOrder={2}
+          material={rim}
+          raycast={skipRay}
+        >
+          <boxGeometry args={[wall.w, h, wall.d]} />
+        </mesh>
+      ))}
+      <Html
+        position={[x0 + 6, 3.4, z1 + 1.2]}
+        center
+        zIndexRange={[50, 0]}
+        style={{ pointerEvents: "auto" }}
+      >
+        <button
+          type="button"
+          onClick={() => onSelect(primary.scenario_id)}
+          className={`max-w-[16rem] rounded-md px-3 py-2 text-left text-white shadow ${
+            selectedId === primary.scenario_id ? "bg-red-700 ring-2 ring-white" : "bg-red-700/90"
+          }`}
+        >
+          <p className="text-sm font-medium">A · Circuit risk</p>
+          <p className="mt-0.5 text-xs text-white/85">Location unknown · virtual range</p>
+        </button>
+      </Html>
+    </group>
   );
 }
 
@@ -376,35 +496,117 @@ function Buildings({ items }: { items: PropBox[] }) {
   );
 }
 
-function Ground({ patches }: { patches: ReturnType<typeof getPlant>["patches"] }) {
-  const grass = useCanvasTexture(makeGrassCanvas, 48, 48);
-  const gravel = useCanvasTexture(makeGravelCanvas, 8, 8);
+function Mountains({
+  nearMat,
+  farMat,
+}: {
+  nearMat: MutableRefObject<THREE.MeshStandardMaterial | null>;
+  farMat: MutableRefObject<THREE.MeshStandardMaterial | null>;
+}) {
+  const layers = useMemo(() => makeMountainLayers(), []);
+  const forest = useMemo(() => makeForestTexture(), []);
+  useEffect(
+    () => () => {
+      layers.near.dispose();
+      layers.far.dispose();
+      forest.dispose();
+    },
+    [layers, forest],
+  );
   return (
     <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[420, 420]} />
-        <meshStandardMaterial map={grass} color="#c5c0a8" roughness={0.95} />
+      <mesh geometry={layers.near}>
+        <meshStandardMaterial
+          ref={(el) => {
+            nearMat.current = el;
+          }}
+          map={forest}
+          vertexColors
+          color="#c3d2b6"
+          roughness={0.94}
+          metalness={0.02}
+        />
       </mesh>
+      <mesh geometry={layers.far}>
+        <meshStandardMaterial
+          ref={(el) => {
+            farMat.current = el;
+          }}
+          map={forest}
+          vertexColors
+          color="#b0c0bc"
+          roughness={0.97}
+          metalness={0}
+        />
+      </mesh>
+    </>
+  );
+}
+
+function Ground({
+  patches,
+  wetTarget,
+  nightDark,
+  hillNear,
+  hillFar,
+}: {
+  patches: ReturnType<typeof getPlant>["patches"];
+  wetTarget: number;
+  nightDark: number;
+  hillNear: string;
+  hillFar: string;
+}) {
+  const earth = useCanvasTexture(makeEarthCanvas, 4, 4);
+  const gravel = useCanvasTexture(makeGravelCanvas, 8, 8);
+  const earthMat = useRef<THREE.MeshStandardMaterial>(null);
+  const nearMat = useRef<THREE.MeshStandardMaterial | null>(null);
+  const farMat = useRef<THREE.MeshStandardMaterial | null>(null);
+  const wet = useRef(0);
+  const dark = useRef(0);
+  const near = useRef(new THREE.Color(hillNear));
+  const far = useRef(new THREE.Color(hillFar));
+  useFrame((_, delta) => {
+    wet.current += (wetTarget - wet.current) * Math.min(1, delta * 0.7);
+    dark.current += (nightDark - dark.current) * Math.min(1, delta * 0.7);
+    if (earthMat.current) {
+      earthMat.current.color
+        .set("#d2c4a4")
+        .lerp(new THREE.Color("#5f584e"), wet.current)
+        .lerp(new THREE.Color("#161c26"), dark.current);
+      earthMat.current.roughness = 0.97 - wet.current * 0.38;
+      earthMat.current.metalness = wet.current * 0.12;
+    }
+    near.current.lerp(new THREE.Color(hillNear), Math.min(1, delta * 0.7));
+    far.current.lerp(new THREE.Color(hillFar), Math.min(1, delta * 0.7));
+    if (nearMat.current) nearMat.current.color.copy(near.current);
+    if (farMat.current) farMat.current.color.copy(far.current);
+  });
+  return (
+    <>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
+        <planeGeometry args={[720, 720]} />
+        <meshStandardMaterial ref={earthMat} map={earth} color="#d2c4a4" roughness={0.97} />
+      </mesh>
+      <Mountains nearMat={nearMat} farMat={farMat} />
       {patches.map((patch, index) => (
         <mesh
           key={`${patch.kind}-${index}`}
           rotation={[-Math.PI / 2, 0, patch.yaw]}
-          position={[patch.x, 0.025, patch.z]}
-          receiveShadow
+          position={[patch.x, 0.04, patch.z]}
         >
           <planeGeometry args={[patch.w, patch.d]} />
           <meshStandardMaterial
             map={patch.kind === "gravel" || patch.kind === "dirt" ? gravel : undefined}
             color={
               patch.kind === "road"
-                ? "#8d8680"
+                ? "#9a8f82"
                 : patch.kind === "concrete"
                   ? "#c5c1b8"
                   : patch.kind === "dirt"
-                    ? "#a89072"
-                    : "#b7aa93"
+                    ? "#b89a72"
+                    : "#c4b496"
             }
-            roughness={0.92}
+            roughness={0.94}
           />
         </mesh>
       ))}
@@ -507,7 +709,7 @@ function CameraRig({
       minDistance={8}
       maxDistance={150}
       minPolarAngle={0.28}
-      maxPolarAngle={Math.PI / 2 - 0.08}
+      maxPolarAngle={Math.PI / 2 + 0.28}
     />
   );
 }
@@ -521,6 +723,10 @@ function Scene({
   resetNonce,
   zoomNonce,
   zoomIn,
+  weather,
+  period,
+  sun,
+  moon,
   onSelect,
 }: {
   siteId: SiteId;
@@ -531,6 +737,10 @@ function Scene({
   resetNonce: number;
   zoomNonce: number;
   zoomIn: boolean;
+  weather: WeatherCondition;
+  period: DayPeriod;
+  sun: [number, number, number];
+  moon: MoonState;
   onSelect: (scenarioId: string) => void;
 }) {
   const plant = getPlant(siteId);
@@ -541,23 +751,7 @@ function Scene({
 
   return (
     <>
-      <color attach="background" args={["#8e9b82"]} />
-      <fog attach="fog" args={["#8e9b82", 90, 240]} />
-      <hemisphereLight args={["#d7e3ef", "#6a754f", 0.72]} />
-      <directionalLight
-        position={[55, 68, 28]}
-        intensity={1.4}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.00035}
-        shadow-camera-near={2}
-        shadow-camera-far={220}
-        shadow-camera-left={-95}
-        shadow-camera-right={95}
-        shadow-camera-top={95}
-        shadow-camera-bottom={-95}
-      />
-      <ambientLight intensity={0.18} />
+      <WeatherEnvironment condition={weather} period={period} sun={sun} moon={moon} />
       <CameraRig
         siteId={siteId}
         home={plant.home}
@@ -567,16 +761,28 @@ function Scene({
         zoomNonce={zoomNonce}
         zoomIn={zoomIn}
       />
-      <Ground patches={plant.patches} />
+      <Ground
+        patches={plant.patches}
+        wetTarget={composeLook(weather, period, sun).wet}
+        nightDark={composeLook(weather, period, sun).groundDark}
+        hillNear={composeLook(weather, period, sun).hillNear}
+        hillFar={composeLook(weather, period, sun).hillFar}
+      />
       <InstancedBoxes items={plant.racks} />
       <InstancedBoxes items={plant.posts} />
       <InstancedBoxes items={plant.fences} />
       <InstancedBoxes items={plant.inverters} castShadow />
       <Buildings items={plant.buildings} />
-      <Trees trees={plant.trees} />
       <PanelField cells={plant.cells} onSelect={onSelect} />
       <HazardLayer
         cells={plant.flagged}
+        assets={byScenario}
+        filter={filter}
+        selectedId={selectedId}
+        onSelect={onSelect}
+      />
+      <CircuitRiskRange
+        plant={plant}
         assets={byScenario}
         filter={filter}
         selectedId={selectedId}
@@ -595,6 +801,10 @@ export function PlantCanvas({
   resetNonce,
   zoomNonce,
   zoomIn,
+  weather,
+  period,
+  sun,
+  moon,
   onSelect,
 }: {
   siteId: SiteId;
@@ -605,15 +815,19 @@ export function PlantCanvas({
   resetNonce: number;
   zoomNonce: number;
   zoomIn: boolean;
+  weather: WeatherCondition;
+  period: DayPeriod;
+  sun: [number, number, number];
+  moon: MoonState;
   onSelect: (scenarioId: string) => void;
 }) {
   return (
     <Canvas
       className="h-full w-full touch-none"
-      shadows
+      shadows="soft"
       dpr={[1, 1.5]}
-      camera={{ fov: 42, near: 0.4, far: 420, position: [62, 72, 78] }}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      camera={{ fov: 42, near: 0.4, far: 560, position: [62, 72, 78] }}
+      gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
     >
       <Scene
         key={siteId}
@@ -625,6 +839,10 @@ export function PlantCanvas({
         resetNonce={resetNonce}
         zoomNonce={zoomNonce}
         zoomIn={zoomIn}
+        weather={weather}
+        period={period}
+        sun={sun}
+        moon={moon}
         onSelect={onSelect}
       />
     </Canvas>

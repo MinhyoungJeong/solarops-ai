@@ -16,8 +16,8 @@ export default function LoginPage() {
             the operations desk.
           </h1>
           <p className="mt-6 max-w-md text-base leading-7 text-muted">
-            이메일과 비밀번호로 들어가면 대시보드 목업으로 이동합니다. 실제
-            인증은 이후 Supabase Auth 단계에서 연결합니다.
+            Sign in with email and password to open the dashboard mock. Real
+            authentication will be wired to Supabase Auth later.
           </p>
         </section>
         <section className="rounded-card border border-black/[0.06] bg-white p-6 sm:p-8">

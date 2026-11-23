@@ -19,7 +19,7 @@ const starter: ChatMessage = {
 
 export function AgentChat() {
   const [question, setQuestion] = useState(
-    "오늘 3시간, 어디부터 점검해야 해?",
+    "I have 3 hours today. Where should I start?",
   );
   const [messages, setMessages] = useState<ChatMessage[]>([starter]);
   const [pending, setPending] = useState(false);
@@ -138,8 +138,8 @@ export function AgentChat() {
           </p>
           <div className="mt-4 space-y-2">
             {[
-              "우선 정비가 필요한 패널은?",
-              "오늘 3시간, 어디부터 점검해야 해?",
+              "Which panels need maintenance first?",
+              "I have 3 hours today. Where should I start?",
               "Unknown anomalies only",
             ].map((prompt) => (
               <button

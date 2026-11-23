@@ -25,11 +25,23 @@ export type PanelLayoutBind = {
   col: number;
 };
 
+/** Daejeon city hall area. Sites are simulated; weather is regional, not on-site GPS. */
+export const DAEJEON_REF = { lat: 36.350411, lon: 127.384548 };
+
+export const SITE_GEO: Record<
+  SiteId,
+  { lat: number; lon: number; simulated: true; regionLabel: string }
+> = {
+  "daejeon-a": { ...DAEJEON_REF, simulated: true, regionLabel: "Daejeon (regional)" },
+  "daejeon-b": { ...DAEJEON_REF, simulated: true, regionLabel: "Daejeon (regional)" },
+  "daejeon-c": { ...DAEJEON_REF, simulated: true, regionLabel: "Daejeon (regional)" },
+};
+
 export const DEMO_SITES: DemoSite[] = [
   {
     id: "daejeon-a",
-    name: "대전 산업단지 A",
-    note: "가상 시뮬레이션 부지. 실제 대전 산업단지 발전소 데이터가 아닙니다.",
+    name: "Daejeon Site A",
+    note: "Simulated site. Not a real Daejeon industrial-park plant.",
   },
   {
     id: "daejeon-b",
@@ -38,8 +50,8 @@ export const DEMO_SITES: DemoSite[] = [
   },
   {
     id: "daejeon-c",
-    name: "대전 산업단지 C",
-    note: "가상 시뮬레이션 부지. 현장 GPS와 연결되지 않았습니다.",
+    name: "Daejeon Site C",
+    note: "Simulated site. Not linked to field GPS.",
   },
 ];
 
@@ -79,19 +91,19 @@ export const DEMO_THERMAL_LINKS: Record<
 > = {
   S3: {
     galleryPanelId: "PV-1471",
-    caption: "데모 연결: 갤러리 1471.jpg. 가상 배치 ID와는 별개입니다.",
+    caption: "Demo link: gallery 1471.jpg. Separate from the virtual layout ID.",
   },
   S5: {
     galleryPanelId: "PV-9085",
-    caption: "데모 연결: 갤러리 9085.jpg. 가상 배치 ID와는 별개입니다.",
+    caption: "Demo link: gallery 9085.jpg. Separate from the virtual layout ID.",
   },
   S6: {
     galleryPanelId: "PV-184",
-    caption: "데모 연결: 갤러리 184.jpg. 가상 배치 ID와는 별개입니다.",
+    caption: "Demo link: gallery 184.jpg. Separate from the virtual layout ID.",
   },
   S8: {
     galleryPanelId: "PV-639",
-    caption: "데모 연결: 갤러리 639.jpg. 가상 배치 ID와는 별개입니다.",
+    caption: "Demo link: gallery 639.jpg. Separate from the virtual layout ID.",
   },
 };
 

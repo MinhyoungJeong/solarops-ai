@@ -82,7 +82,7 @@ export function OpsDashboard() {
       );
     } catch {
       setResult(null);
-      setError("안전 최적화 API에 연결하지 못했습니다.");
+      setError("Could not reach the safety optimizer API.");
     } finally {
       setPending(false);
     }
@@ -121,8 +121,8 @@ export function OpsDashboard() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-black/[0.06] bg-white px-3 py-2 text-sm">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-black/[0.06] bg-white px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-1">
           {DEMO_SITES.map((item) => (
             <button
               key={item.id}
@@ -136,22 +136,22 @@ export function OpsDashboard() {
               }}
               title={item.note}
               aria-pressed={siteId === item.id}
-              className={`rounded-full px-2.5 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber ${
-                siteId === item.id ? "bg-ink text-white" : "border border-black/10 text-ink"
+              className={`rounded px-3 py-1.5 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber ${
+                siteId === item.id ? "bg-ink text-white" : "text-ink hover:bg-black/[0.04]"
               }`}
             >
               {item.name}
             </button>
           ))}
         </div>
-        <span className="hidden text-black/15 lg:inline">|</span>
-        <p className="text-xs text-ink">
-          긴급 {result?.urgent_review.length ?? 0}건 · 점검 계획{" "}
-          {result?.selected_assets.length ?? 0}건 · 추가 확인{" "}
-          {result?.diagnostic_review.length ?? 0}건 · 점검 시간 {available}분
+        <span className="hidden h-5 w-px bg-black/10 lg:inline-block" />
+        <p className="text-[15px] text-ink">
+          Urgent {result?.urgent_review.length ?? 0} · Plan{" "}
+          {result?.selected_assets.length ?? 0} · Review{" "}
+          {result?.diagnostic_review.length ?? 0} · Window {available} min
         </p>
         <form
-          className="ml-auto flex flex-wrap items-center gap-1.5"
+          className="ml-auto flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             void runOptimize();
@@ -163,11 +163,11 @@ export function OpsDashboard() {
               type="button"
               onClick={() => setMinutes(preset)}
               aria-pressed={minutes === preset}
-              className={`rounded-full px-2.5 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber ${
+              className={`rounded px-3 py-1.5 text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber ${
                 minutes === preset ? "bg-ink text-white" : "border border-black/10 text-ink"
               }`}
             >
-              {preset}분
+              {preset} min
             </button>
           ))}
           <input
@@ -175,15 +175,15 @@ export function OpsDashboard() {
             min={0}
             value={minutes}
             onChange={(event) => setMinutes(Number(event.target.value))}
-            aria-label="점검 가능 시간(분)"
-            className="w-16 rounded-full border border-black/10 px-2 py-1 text-xs outline-none ring-amber/30 focus:ring-2"
+            aria-label="Available inspection minutes"
+            className="w-[4.5rem] rounded border border-black/10 px-2.5 py-1.5 text-[15px] outline-none ring-amber/30 focus:ring-2"
           />
           <button
             type="submit"
             disabled={pending}
-            className="rounded-full bg-amber px-3 py-1 text-xs font-medium text-white disabled:opacity-70"
+            className="rounded bg-amber px-3.5 py-1.5 text-[15px] font-medium text-white disabled:opacity-70"
           >
-            {pending ? "계산 중…" : "계획 실행"}
+            {pending ? "Planning…" : "Run plan"}
           </button>
         </form>
       </div>
@@ -193,7 +193,7 @@ export function OpsDashboard() {
           {error}
         </p>
       ) : (
-        <div className="grid min-h-0 flex-1 gap-2 lg:grid-cols-[minmax(0,7fr)_minmax(20rem,3fr)]">
+        <div className="grid min-h-0 flex-1 gap-2 lg:grid-cols-[minmax(0,6.5fr)_minmax(24rem,3.2fr)]">
           <section className="flex min-h-[22rem] flex-col overflow-hidden lg:min-h-0">
             <SiteMap
               siteId={siteId}
@@ -206,37 +206,37 @@ export function OpsDashboard() {
             />
           </section>
 
-          <section className="grid min-h-0 grid-rows-[minmax(0,1.2fr)_minmax(10rem,0.8fr)] gap-2">
+          <section className="grid min-h-0 grid-rows-[minmax(0,1.35fr)_minmax(9rem,0.65fr)] gap-2">
             <AssetDetail
               siteId={siteId}
               asset={selected}
               panel={panel}
               panelError={panelError}
             />
-            <div className="flex min-h-0 flex-col gap-1.5">
-              <div className="rounded-xl border border-black/[0.06] bg-white px-3 py-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+            <div className="flex min-h-0 flex-col gap-2">
+              <div className="rounded-lg border border-black/[0.06] bg-white px-4 py-2.5">
+                <div className="flex items-center justify-between gap-3 text-[14px] text-muted">
                   <span>
-                    배정 {used}분 · 잔여 {result?.remaining_minutes ?? 0}분 · A{" "}
-                    {result?.selected_count_by_safety_grade.A ?? 0}/B{" "}
-                    {result?.selected_count_by_safety_grade.B ?? 0}/C{" "}
+                    {used} min assigned · {result?.remaining_minutes ?? 0} min left · A{" "}
+                    {result?.selected_count_by_safety_grade.A ?? 0} / B{" "}
+                    {result?.selected_count_by_safety_grade.B ?? 0} / C{" "}
                     {result?.selected_count_by_safety_grade.C ?? 0}
                   </span>
                   <button
                     type="button"
                     onClick={() => setMethodOpen((open) => !open)}
-                    className="underline-offset-2 hover:underline"
+                    className="text-ink/70 hover:text-ink"
                   >
-                    계산 방식
+                    Method
                   </button>
                 </div>
-                <div className="mt-1 h-1 overflow-hidden rounded-full bg-card">
+                <div className="mt-2 h-1 overflow-hidden rounded bg-black/[0.06]">
                   <div className="h-full bg-amber" style={{ width: `${usage}%` }} />
                 </div>
                 {methodOpen ? (
-                  <p className="mt-1 text-[11px] leading-4 text-muted">
-                    제한 시간 안에서 안전 A→B→C 점검 건수를 사전식으로 최대화합니다. 추가 진단은
-                    시간 예산에 넣지 않습니다.
+                  <p className="mt-2 text-[13px] leading-5 text-muted">
+                    Maximize A→B→C inspection counts within the time limit.
+                    Diagnostic review is not in the time budget.
                   </p>
                 ) : null}
               </div>

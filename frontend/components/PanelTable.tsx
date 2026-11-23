@@ -13,7 +13,7 @@ export function PanelTable({ panels }: { panels: Panel[] }) {
             <th className="px-5 py-4 font-medium">Panel</th>
             <th className="px-5 py-4 font-medium">Status</th>
             <th className="hidden px-5 py-4 font-medium md:table-cell">
-              1순위
+              Top-1
             </th>
             <th className="hidden px-5 py-4 font-medium lg:table-cell">
               표시 모드

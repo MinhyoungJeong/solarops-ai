@@ -32,8 +32,9 @@ export default function HomePage() {
               To smarter solar operations.
             </h1>
             <p className="mt-6 max-w-md text-base leading-7 text-muted">
-              태양광 패널 열화상 이상탐지부터 발전영향 시뮬레이션, 시간제약
-              유지보수 최적화, AI Agent까지 한 화면에서 이어집니다.
+              From thermal anomaly detection through generation-impact
+              simulation, time-constrained maintenance planning, and an AI
+              agent — in one operations view.
             </p>
             <Link
               href="/login"

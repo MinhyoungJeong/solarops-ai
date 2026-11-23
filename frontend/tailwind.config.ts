@@ -17,9 +17,9 @@ const config: Config = {
         charcoal: "#2C2C2C",
       },
       fontFamily: {
-        sans: ["var(--font-geist-sans)", "Arial", "sans-serif"],
-        display: ["var(--font-display)", "Georgia", "serif"],
-        mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],
+        sans: ["var(--font-ibm-plex-mono)", "ui-monospace", "monospace"],
+        display: ["var(--font-ibm-plex-mono)", "ui-monospace", "monospace"],
+        mono: ["var(--font-ibm-plex-mono)", "ui-monospace", "monospace"],
       },
       borderRadius: {
         card: "1.25rem",

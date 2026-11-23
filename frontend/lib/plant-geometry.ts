@@ -45,8 +45,6 @@ export type PropBox = {
   color: string;
 };
 
-export type TreeSpec = { x: number; z: number; scale: number; variant: number };
-
 export type PlantModel = {
   siteId: SiteId;
   cells: LayoutModule[];
@@ -57,7 +55,6 @@ export type PlantModel = {
   buildings: PropBox[];
   inverters: PropBox[];
   fences: PropBox[];
-  trees: TreeSpec[];
   home: { position: [number, number, number]; target: [number, number, number] };
   extent: { minX: number; maxX: number; minZ: number; maxZ: number };
 };
@@ -94,7 +91,6 @@ function specsFor(siteId: SiteId): {
   patches: GroundPatch[];
   buildings: PropBox[];
   inverters: PropBox[];
-  trees: { count: number; seed: number; ring: number };
   home: PlantModel["home"];
 } {
   if (siteId === "daejeon-b") {
@@ -118,7 +114,6 @@ function specsFor(siteId: SiteId): {
         { x: -6, z: -20, w: 1.6, h: 1.5, d: 0.9, yaw: 0.22, color: "#4b5563" },
         { x: 22, z: 4, w: 1.6, h: 1.5, d: 0.9, yaw: -0.38, color: "#4b5563" },
       ],
-      trees: { count: 70, seed: 42, ring: 78 },
       home: { position: [52, 64, 74], target: [-2, 0, 6] },
     };
   }
@@ -148,7 +143,6 @@ function specsFor(siteId: SiteId): {
         { x: 4, z: 24, w: 1.8, h: 1.6, d: 1, yaw: 1.18, color: "#4b5563" },
         { x: 10, z: -18, w: 2.4, h: 1.8, d: 1.4, yaw: 0, color: "#374151" },
       ],
-      trees: { count: 36, seed: 91, ring: 86 },
       home: { position: [58, 70, 72], target: [-4, 0, 8] },
     };
   }
@@ -174,7 +168,6 @@ function specsFor(siteId: SiteId): {
       { x: 20, z: -34, w: 1.8, h: 1.55, d: 1, yaw: 0, color: "#4b5563" },
       { x: -24, z: 26, w: 1.8, h: 1.55, d: 1, yaw: 0, color: "#4b5563" },
     ],
-    trees: { count: 28, seed: 7, ring: 92 },
     home: { position: [62, 72, 78], target: [-4, 0, 2] },
   };
 }
@@ -252,35 +245,6 @@ function fenceRing(minX: number, maxX: number, minZ: number, maxZ: number): Prop
   ];
 }
 
-function scatterTrees(
-  siteId: SiteId,
-  count: number,
-  seed: number,
-  ring: number,
-  occupied: LayoutModule[],
-) {
-  const rand = mulberry32(seed);
-  const trees: TreeSpec[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const ang = rand() * Math.PI * 2;
-    const rad = ring * (0.55 + rand() * 0.5);
-    let x = Math.cos(ang) * rad;
-    let z = Math.sin(ang) * rad;
-    if (siteId === "daejeon-b") {
-      x += (rand() - 0.5) * 40;
-      z += (rand() - 0.5) * 36;
-    }
-    const hitsPanel = occupied.some((cell) => {
-      const dx = cell.position.x - x;
-      const dz = cell.position.z - z;
-      return dx * dx + dz * dz < 16;
-    });
-    if (hitsPanel) continue;
-    trees.push({ x, z, scale: 0.75 + rand() * 0.7, variant: Math.floor(rand() * 3) });
-  }
-  return trees;
-}
-
 const cache = new Map<SiteId, PlantModel>();
 
 export function getPlant(siteId: SiteId): PlantModel {
@@ -322,7 +286,6 @@ export function getPlant(siteId: SiteId): PlantModel {
     buildings: spec.buildings,
     inverters: spec.inverters,
     fences: fenceRing(minX, maxX, minZ, maxZ),
-    trees: scatterTrees(siteId, spec.trees.count, spec.trees.seed, spec.trees.ring, cells),
     home: spec.home,
     extent: { minX, maxX, minZ, maxZ },
   };

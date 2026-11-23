@@ -52,12 +52,12 @@ function AssetCard({
       <p className="mt-2 text-muted">
         {asset.task_type.replaceAll("_", " ")}
         {asset.assumed_inspection_minutes != null
-          ? ` · 가정 ${asset.assumed_inspection_minutes}분`
-          : " · 점검 시간 미배정"}
+          ? ` · assumed ${asset.assumed_inspection_minutes} min`
+          : " · no inspection time assigned"}
         {asset.time_provenance === "assumed" ? " · assumed" : ""}
       </p>
       {candidates.length > 0 ? (
-        <p className="mt-1 text-muted">후보: {candidates.join(", ")}</p>
+        <p className="mt-1 text-muted">Candidates: {candidates.join(", ")}</p>
       ) : null}
       <p className="mt-2 leading-6 text-ink">{asset.reason}</p>
       {extra ? <p className="mt-1 text-xs text-muted">{extra}</p> : null}
@@ -135,9 +135,10 @@ export function OptimizePlanner() {
           </p>
           <h2 className="mt-2 text-lg text-ink">Safety-first plan</h2>
           <p className="mt-2 max-w-xl text-sm leading-6 text-muted">
-            안전 시나리오 S1–S8 데모입니다. 패널 갤러리의 문헌 기반 발전량
-            시뮬레이션과 별개이며, 가정 점검 시간으로 등급별 점검 건수를
-            배분합니다. 진단 확인(CP top2/uncertain)은 시간 예산에 넣지 않습니다.
+            Demo of safety scenarios S1–S8. Separate from the panel-gallery
+            literature energy simulation. Assumed inspection minutes allocate
+            grade counts. Diagnostic review (CP top-2 / uncertain) is not in the
+            time budget.
           </p>
         </div>
         <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2">
@@ -227,19 +228,19 @@ export function OptimizePlanner() {
               Time allocation
             </p>
             <p className="mt-2 text-sm leading-6 text-muted">
-              가능 {result.available_minutes}분 · 계획 배정{" "}
-              {result.total_assumed_inspection_minutes}분(가정) · 잔여{" "}
-              {result.remaining_minutes}분 · 선정 A {result.selected_count_by_safety_grade.A} / B{" "}
+              Available {result.available_minutes} min · assigned{" "}
+              {result.total_assumed_inspection_minutes} min (assumed) · remaining{" "}
+              {result.remaining_minutes} min · selected A {result.selected_count_by_safety_grade.A} / B{" "}
               {result.selected_count_by_safety_grade.B} / C{" "}
-              {result.selected_count_by_safety_grade.C}건. 진단 확인은 합산하지
-              않습니다.
+              {result.selected_count_by_safety_grade.C}. Diagnostic review is not
+              counted.
             </p>
           </div>
 
           <section>
-            <h3 className="text-sm font-medium text-ink">① 점검 계획</h3>
+            <h3 className="text-sm font-medium text-ink">1. Inspection plan</h3>
             {result.selected_assets.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">선정된 점검 대상이 없습니다.</p>
+              <p className="mt-2 text-sm text-muted">No assets selected for inspection.</p>
             ) : (
               <ul className="mt-2 space-y-2">
                 {result.selected_assets.map((asset) => (
@@ -248,7 +249,7 @@ export function OptimizePlanner() {
                     asset={asset}
                     extra={
                       asset.in_urgent_review
-                        ? "긴급 대응 목록에도 포함됩니다. 선정되어도 긴급 상태가 해소되지 않습니다."
+                        ? "Also listed under urgent response. Selection does not clear the urgent state."
                         : undefined
                     }
                   />
@@ -258,9 +259,9 @@ export function OptimizePlanner() {
           </section>
 
           <section>
-            <h3 className="text-sm font-medium text-ink">② 긴급 대응</h3>
+            <h3 className="text-sm font-medium text-ink">2. Urgent response</h3>
             {result.urgent_review.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">긴급 대응 대상이 없습니다.</p>
+              <p className="mt-2 text-sm text-muted">No urgent-response assets.</p>
             ) : (
               <ul className="mt-2 space-y-2">
                 {result.urgent_review.map((asset) => (
@@ -269,8 +270,8 @@ export function OptimizePlanner() {
                     asset={asset}
                     extra={
                       asset.in_inspection_plan
-                        ? "점검 계획에 포함되어 있으나 긴급 대응은 별도입니다."
-                        : "일반 점검 계획에는 포함되지 않았습니다."
+                        ? "Included in the inspection plan; urgent response is still separate."
+                        : "Not included in the routine inspection plan."
                     }
                   />
                 ))}
@@ -279,13 +280,13 @@ export function OptimizePlanner() {
           </section>
 
           <section>
-            <h3 className="text-sm font-medium text-ink">③ 추가 진단 확인</h3>
+            <h3 className="text-sm font-medium text-ink">3. Diagnostic review</h3>
             <p className="mt-1 text-xs text-muted">
-              일반 Knapsack 시간 예산에 포함하지 않습니다. 점검 건수로 합산하지
-              마세요.
+              Not included in the knapsack time budget. Do not count as inspection
+              jobs.
             </p>
             {result.diagnostic_review.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">추가 진단 확인 대상이 없습니다.</p>
+              <p className="mt-2 text-sm text-muted">No diagnostic-review assets.</p>
             ) : (
               <ul className="mt-2 space-y-2">
                 {result.diagnostic_review.map((asset) => (
@@ -294,8 +295,8 @@ export function OptimizePlanner() {
                     asset={asset}
                     extra={
                       asset.in_needs_review
-                        ? "needs_review 상태도 유지됩니다. 안전하다고 보지 않습니다."
-                        : "안전 등급은 유지되며, 결함 유형만 추가 확인합니다."
+                        ? "needs_review also stays. Do not treat as safe."
+                        : "Safety grade is kept; only the defect type needs review."
                     }
                   />
                 ))}
@@ -304,9 +305,9 @@ export function OptimizePlanner() {
           </section>
 
           <section>
-            <h3 className="text-sm font-medium text-ink">④ 제외 자산</h3>
+            <h3 className="text-sm font-medium text-ink">4. Excluded assets</h3>
             {result.excluded_assets.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">제외된 자산이 없습니다.</p>
+              <p className="mt-2 text-sm text-muted">No excluded assets.</p>
             ) : (
               <ul className="mt-2 space-y-2">
                 {result.excluded_assets.map((asset) => (
@@ -314,8 +315,8 @@ export function OptimizePlanner() {
                     key={`ex-${asset.scenario_id}`}
                     asset={asset}
                     extra={[
-                      asset.in_diagnostic_review ? "진단 확인 목록으로 분류됨" : null,
-                      asset.in_urgent_review ? "긴급 대응 목록에도 표시됨" : null,
+                      asset.in_diagnostic_review ? "Routed to diagnostic review" : null,
+                      asset.in_urgent_review ? "Also shown in urgent response" : null,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -327,7 +328,7 @@ export function OptimizePlanner() {
         </div>
       ) : !error && !pending ? (
         <p className="mt-4 text-sm text-muted">
-          시나리오와 시간을 선택한 뒤 Optimize를 실행하세요.
+          Select scenarios and a time window, then run Optimize.
         </p>
       ) : null}
     </section>
