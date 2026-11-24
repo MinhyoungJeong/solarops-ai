@@ -45,7 +45,7 @@ export const DEMO_SITES: DemoSite[] = [
   },
   {
     id: "daejeon-b",
-    name: "대전 산업단지 B",
+    name: "Daejeon Site B",
     note: "가상 시뮬레이션 부지. 실제 설치 위치가 검증되지 않았습니다.",
   },
   {

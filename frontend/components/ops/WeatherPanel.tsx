@@ -57,8 +57,8 @@ export function WeatherPanel({
           </p>
           <p className="mt-0.5 text-[11px] text-white/70">
             {live?.simulatedSite
-              ? "Asia/Seoul · regional weather · simulated site"
-              : "Asia/Seoul · regional weather"}
+              ? "Daejeon · regional weather · simulated site"
+              : "Daejeon · regional weather"}
           </p>
         </div>
         <span
@@ -95,7 +95,7 @@ export function WeatherPanel({
         </div>
       </dl>
       <p className="mt-2 text-[11px] text-white/60">
-        Seoul {seoulClock()} · updated{" "}
+        Daejeon {seoulClock()} · updated{" "}
         {live?.fetchedAt
           ? new Intl.DateTimeFormat("en-GB", {
               timeZone: "Asia/Seoul",
