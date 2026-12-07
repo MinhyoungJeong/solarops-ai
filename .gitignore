@@ -51,3 +51,6 @@ coverage/
 # Local model weights and reports
 backend/ml/solarops_model/*.pt
 *.pdf
+
+# Visual Studio
+.vs/
