@@ -6,7 +6,7 @@ export default function PanelNotFound() {
       <p className="text-xs uppercase tracking-[0.18em] text-muted">
         Panel not found
       </p>
-      <h1 className="mt-3 font-display text-4xl text-ink">No mock record</h1>
+      <h1 className="mt-3 font-display text-4xl font-bold text-ink">No mock record</h1>
       <Link
         href="/dashboard"
         className="mt-6 inline-flex text-sm font-medium text-ink underline-offset-4 hover:underline"

@@ -1,0 +1,152 @@
+{
+  "model": "E0_best.pt",
+  "source": "unmodified SolarOpsPredictor.predict",
+  "images": [
+    {
+      "file": "7655_Cracking.jpg",
+      "top1": "Cracking",
+      "top1_prob": 0.9870373010635376,
+      "candidate_set": [
+        "Cracking"
+      ],
+      "set_size": 1,
+      "display": "single",
+      "shown_candidates": [
+        "Cracking"
+      ],
+      "message": "Cracking (확률 99%)"
+    },
+    {
+      "file": "8251_Soiling.jpg",
+      "top1": "Soiling",
+      "top1_prob": 0.9803925156593323,
+      "candidate_set": [
+        "Soiling"
+      ],
+      "set_size": 1,
+      "display": "single",
+      "shown_candidates": [
+        "Soiling"
+      ],
+      "message": "Soiling (확률 98%)"
+    },
+    {
+      "file": "2694_Shadowing.jpg",
+      "top1": "Shadowing",
+      "top1_prob": 0.9995071887969971,
+      "candidate_set": [
+        "Shadowing"
+      ],
+      "set_size": 1,
+      "display": "single",
+      "shown_candidates": [
+        "Shadowing"
+      ],
+      "message": "Shadowing (확률 100%)"
+    },
+    {
+      "file": "8482_Vegetation.jpg",
+      "top1": "Vegetation",
+      "top1_prob": 0.9853709936141968,
+      "candidate_set": [
+        "Vegetation"
+      ],
+      "set_size": 1,
+      "display": "single",
+      "shown_candidates": [
+        "Vegetation"
+      ],
+      "message": "Vegetation (확률 99%)"
+    },
+    {
+      "file": "6225_Cell.jpg",
+      "top1": "Cell",
+      "top1_prob": 0.9283307194709778,
+      "candidate_set": [
+        "Cell"
+      ],
+      "set_size": 1,
+      "display": "single",
+      "shown_candidates": [
+        "Cell"
+      ],
+      "message": "Cell (확률 93%)"
+    },
+    {
+      "file": "951_Diode-Multi.jpg",
+      "top1": "Diode-Multi",
+      "top1_prob": 0.9996670484542847,
+      "candidate_set": [
+        "Diode-Multi"
+      ],
+      "set_size": 1,
+      "display": "single",
+      "shown_candidates": [
+        "Diode-Multi"
+      ],
+      "message": "Diode-Multi (확률 100%)"
+    },
+    {
+      "file": "945_Diode-Multi_UNKNOWN.jpg",
+      "top1": "Diode-Multi",
+      "top1_prob": 0.9999270439147949,
+      "candidate_set": [
+        "Diode-Multi"
+      ],
+      "set_size": 1,
+      "display": "single",
+      "shown_candidates": [
+        "Diode-Multi"
+      ],
+      "message": "Diode-Multi (확률 100%)"
+    },
+    {
+      "file": "4886.jpg",
+      "top1": "Cell",
+      "top1_prob": 0.4959656298160553,
+      "candidate_set": [
+        "Cell",
+        "Vegetation"
+      ],
+      "set_size": 2,
+      "display": "top2",
+      "shown_candidates": [
+        "Cell",
+        "Vegetation"
+      ],
+      "message": "Cell 또는 Vegetation 중 하나일 가능성이 높습니다. 현장 확인이 필요합니다."
+    },
+    {
+      "file": "3757.jpg",
+      "top1": "Cracking",
+      "top1_prob": 0.5500196814537048,
+      "candidate_set": [
+        "Cracking",
+        "Cell-Multi"
+      ],
+      "set_size": 2,
+      "display": "top2",
+      "shown_candidates": [
+        "Cracking",
+        "Cell-Multi"
+      ],
+      "message": "Cracking 또는 Cell-Multi 중 하나일 가능성이 높습니다. 현장 확인이 필요합니다."
+    },
+    {
+      "file": "3773.jpg",
+      "top1": "Vegetation",
+      "top1_prob": 0.42750421166419983,
+      "candidate_set": [
+        "Vegetation",
+        "Cell-Multi"
+      ],
+      "set_size": 2,
+      "display": "top2",
+      "shown_candidates": [
+        "Vegetation",
+        "Cell-Multi"
+      ],
+      "message": "Vegetation 또는 Cell-Multi 중 하나일 가능성이 높습니다. 현장 확인이 필요합니다."
+    }
+  ]
+}

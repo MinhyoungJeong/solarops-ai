@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { T } from "@/components/T";
 import { formatConfidence } from "@/lib/format";
 import type { Panel } from "@/lib/types";
 import { DisplayModeBadge } from "./DisplayModeBadge";
@@ -10,18 +11,18 @@ export function PanelTable({ panels }: { panels: Panel[] }) {
       <table className="min-w-full text-left text-sm">
         <thead className="border-b border-black/[0.06] text-xs uppercase tracking-[0.14em] text-muted">
           <tr>
-            <th className="px-5 py-4 font-medium">Panel</th>
-            <th className="px-5 py-4 font-medium">Status</th>
-            <th className="hidden px-5 py-4 font-medium md:table-cell">
-              Top-1
+            <th className="px-5 py-4 font-semibold"><T k="table.panel" /></th>
+            <th className="px-5 py-4 font-semibold"><T k="table.status" /></th>
+            <th className="hidden px-5 py-4 font-semibold md:table-cell">
+              <T k="table.top1" />
             </th>
-            <th className="hidden px-5 py-4 font-medium lg:table-cell">
-              표시 모드
+            <th className="hidden px-5 py-4 font-semibold lg:table-cell">
+              <T k="table.mode" />
             </th>
-            <th className="hidden px-5 py-4 font-medium sm:table-cell">
-              Confidence
+            <th className="hidden px-5 py-4 font-semibold sm:table-cell">
+              <T k="table.confidence" />
             </th>
-            <th className="px-5 py-4 font-medium" />
+            <th className="px-5 py-4 font-semibold" />
           </tr>
         </thead>
         <tbody>
@@ -30,7 +31,7 @@ export function PanelTable({ panels }: { panels: Panel[] }) {
               key={panel.id}
               className="border-b border-black/[0.04] last:border-0"
             >
-              <td className="px-5 py-4 font-medium text-ink">{panel.id}</td>
+              <td className="px-5 py-4 font-mono font-medium text-ink">{panel.id}</td>
               <td className="px-5 py-4">
                 <StatusBadge status={panel.status} />
               </td>
@@ -40,7 +41,7 @@ export function PanelTable({ panels }: { panels: Panel[] }) {
               <td className="hidden px-5 py-4 lg:table-cell">
                 <DisplayModeBadge display={panel.display} />
               </td>
-              <td className="hidden px-5 py-4 text-ink sm:table-cell">
+              <td className="hidden px-5 py-4 tabular-nums text-ink sm:table-cell">
                 {formatConfidence(panel.confidence)}
               </td>
               <td className="px-5 py-4 text-right">

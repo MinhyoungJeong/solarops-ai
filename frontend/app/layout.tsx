@@ -1,6 +1,15 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 import { IBM_Plex_Mono } from "next/font/google";
+import { LanguageProvider } from "@/lib/i18n";
 import "./globals.css";
+
+const wantedSans = localFont({
+  src: "../fonts/WantedSansVariable.woff2",
+  weight: "400 1000",
+  display: "swap",
+  variable: "--font-wanted-sans",
+});
 
 const plexMono = IBM_Plex_Mono({
   weight: ["400", "500", "600", "700"],
@@ -12,7 +21,7 @@ const plexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "SolarOps-ai",
   description:
-    "Thermal anomaly detection, generation-impact simulation, and time-constrained maintenance planning.",
+    "AI-powered solar anomaly diagnostics, inspection prioritization, and inspection management.",
 };
 
 export default function RootLayout({
@@ -23,9 +32,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${plexMono.variable} bg-[#f7f7f5] font-sans text-ink antialiased`}
+        className={`${wantedSans.variable} ${plexMono.variable} bg-[#f7f7f5] font-sans text-ink antialiased`}
       >
-        {children}
+        <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>
   );

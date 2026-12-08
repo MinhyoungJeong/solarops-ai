@@ -14,8 +14,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.1,
     simulated_observed_kw: 4.08,
     estimated_deviation_pct: -0.5,
-    expected_recovery_kw: 0.0,
-    repair_minutes: 15,
     is_simulated: true,
     priority: "low",
     location: "Array A · Row 1",
@@ -31,8 +29,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.0,
     simulated_observed_kw: 3.98,
     estimated_deviation_pct: -0.5,
-    expected_recovery_kw: 0.0,
-    repair_minutes: 15,
     is_simulated: true,
     priority: "low",
     location: "Array A · Row 3",
@@ -48,8 +44,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.1,
     simulated_observed_kw: 4.1,
     estimated_deviation_pct: 0.0,
-    expected_recovery_kw: 0.0,
-    repair_minutes: 15,
     is_simulated: true,
     priority: "low",
     location: "Array B · Row 2",
@@ -65,8 +59,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.0,
     simulated_observed_kw: 3.7,
     estimated_deviation_pct: -7.5,
-    expected_recovery_kw: 0.3,
-    repair_minutes: 20,
     is_simulated: true,
     priority: "low",
     location: "Array B · Row 4",
@@ -82,8 +74,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.05,
     simulated_observed_kw: 4.02,
     estimated_deviation_pct: -0.7,
-    expected_recovery_kw: 0.0,
-    repair_minutes: 15,
     is_simulated: true,
     priority: "low",
     location: "Array C · Row 1",
@@ -99,8 +89,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.1,
     simulated_observed_kw: 3.3,
     estimated_deviation_pct: -19.5,
-    expected_recovery_kw: 1.2,
-    repair_minutes: 90,
     is_simulated: true,
     priority: "critical",
     location: "Array C · Row 3",
@@ -116,8 +104,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.1,
     simulated_observed_kw: 4.07,
     estimated_deviation_pct: -0.7,
-    expected_recovery_kw: 0.0,
-    repair_minutes: 15,
     is_simulated: true,
     priority: "low",
     location: "Array D · Row 1",
@@ -133,8 +119,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.0,
     simulated_observed_kw: 3.5,
     estimated_deviation_pct: -12.5,
-    expected_recovery_kw: 0.5,
-    repair_minutes: 15,
     is_simulated: true,
     priority: "medium",
     location: "Array D · Row 4",
@@ -150,8 +134,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.1,
     simulated_observed_kw: 3.9,
     estimated_deviation_pct: -4.9,
-    expected_recovery_kw: 0.0,
-    repair_minutes: 30,
     is_simulated: true,
     priority: "medium",
     location: "Array E · Row 2",
@@ -167,8 +149,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.0,
     simulated_observed_kw: 3.99,
     estimated_deviation_pct: -0.3,
-    expected_recovery_kw: 0.0,
-    repair_minutes: 15,
     is_simulated: true,
     priority: "low",
     location: "Array E · Row 3",
@@ -184,8 +164,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.1,
     simulated_observed_kw: 3.2,
     estimated_deviation_pct: -22.0,
-    expected_recovery_kw: 0.9,
-    repair_minutes: 120,
     is_simulated: true,
     priority: "medium",
     location: "Array F · Row 2",
@@ -201,8 +179,6 @@ export const panels: PanelDetail[] = [
     expected_kw: 4.05,
     simulated_observed_kw: 4.03,
     estimated_deviation_pct: -0.5,
-    expected_recovery_kw: 0.0,
-    repair_minutes: 15,
     is_simulated: true,
     priority: "low",
     location: "Array F · Row 5",
@@ -237,36 +213,14 @@ export function getDashboardStats() {
 }
 
 export function getMockAgentReply(question: string): AgentReply {
-  const critical = panels
-    .filter((panel) => panel.priority === "critical")
-    .map((panel) => panel.id);
+  void question;
   const unknown = panels
     .filter((panel) => panel.status === "unknown_anomaly")
     .map((panel) => panel.id);
-
-  const normalized = question.toLowerCase();
-  const asksOptimize =
-    normalized.includes("minute") ||
-    normalized.includes("시간") ||
-    normalized.includes("optimize") ||
-    normalized.includes("우선") ||
-    normalized.includes("3시간") ||
-    normalized.includes("180");
-
-  if (asksOptimize) {
-    return {
-      answer:
-        "Simulated operational scenario: with a 180-minute maintenance window, the 0-1 knapsack mock selects PV-027, PV-044, and PV-012. Combined estimated recovery is 2.0 kW versus the expected baseline. Unknown anomalies stay queued for a second pass.",
-      tools_called: ["get_panels", "simulate_energy", "optimize"],
-      recommended_panels: ["PV-027", "PV-044", "PV-012"],
-      is_simulated: true,
-    };
-  }
-
   return {
-    answer: `Simulated operational scenario: ${critical.join(", ")} should be inspected first (Hot Spot). Unknown anomaly queued separately: ${unknown.join(", ")}. Generation-impact figures are literature-based estimates, not field meter readings.`,
-    tools_called: ["get_panels", "simulate_energy"],
-    recommended_panels: [...critical, ...unknown],
-    is_simulated: true,
+    answer: `Detection labels are separate from the inspection worklist. Uncertain panels stay in review: ${unknown.join(", ") || "none"}. Time limits and recovery kW are not used.`,
+    tools_called: ["get_panels"],
+    recommended_panels: unknown,
+    is_simulated: false,
   };
 }

@@ -1,41 +1,43 @@
 "use client";
 
 import { useState } from "react";
+import { useI18n } from "@/lib/i18n";
 
 const slices = [
   {
-    label: "Thermal Inspection",
+    label: "home.wheel.thermal",
     image:
       "https://images.unsplash.com/photo-1509391366360-2e959784a276?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "Energy Simulation",
+    label: "home.wheel.energy",
     image:
       "https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "Maintenance Planning",
+    label: "home.wheel.plan",
     image:
       "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "Anomaly Detection",
+    label: "home.wheel.anomaly",
     image:
       "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "AI Assistant",
+    label: "home.wheel.assistant",
     image:
       "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "Fleet Monitoring",
+    label: "home.wheel.fleet",
     image:
       "https://images.unsplash.com/photo-1466611653911-95081537e5b7?auto=format&fit=crop&w=800&q=80",
   },
 ];
 
 export function HeroWheel() {
+  const { t } = useI18n();
   const sliceAngle = 360 / slices.length;
   const [active, setActive] = useState<number | null>(null);
 
@@ -45,13 +47,9 @@ export function HeroWheel() {
       onMouseLeave={() => setActive(null)}
     >
       <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-full shadow-[0_18px_46px_rgba(16,34,61,0.18)]"
-      />
-      <div
         className={`hero-wheel-spin absolute inset-0 max-xl:[contain:paint] ${active !== null ? "is-paused" : ""}`}
       >
-        <div className="absolute inset-0 overflow-hidden rounded-full border border-black/[0.06] bg-card">
+        <div className="absolute inset-0 overflow-hidden rounded-full bg-transparent">
           {slices.map((slice, index) => {
             const start = index * sliceAngle;
             const end = start + sliceAngle;
@@ -71,7 +69,6 @@ export function HeroWheel() {
               />
             );
           })}
-          <div className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)]" />
         </div>
         {slices.map((slice, index) => {
           const angle = index * sliceAngle + sliceAngle / 2;
@@ -84,7 +81,7 @@ export function HeroWheel() {
             <div key={`${slice.label}-label`}>
               <span
                 aria-hidden
-                className={`absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber ring-2 ring-white max-xl:invisible xl:block ${
+                className={`absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber max-xl:invisible xl:block ${
                   dimmed ? "opacity-50" : ""
                 }`}
                 style={{ left: `${markerPoint.x}%`, top: `${markerPoint.y}%` }}
@@ -104,7 +101,7 @@ export function HeroWheel() {
                       hovered ? "scale-105 shadow-[0_8px_18px_rgba(16,34,61,0.28)]" : ""
                     }`}
                   >
-                    {slice.label}
+                    {t(slice.label)}
                   </div>
                 </div>
               </div>
@@ -113,7 +110,7 @@ export function HeroWheel() {
         })}
       </div>
       <div className="pointer-events-none absolute inset-[20%] z-10 grid place-items-center rounded-full bg-[#f7f7f5]">
-        <p className="text-center text-sm font-bold tracking-tight text-ink sm:text-base">
+        <p className="text-center font-mono text-sm font-bold tracking-tight text-ink sm:text-base">
           SolarOps<span className="text-amber">AI</span>
         </p>
       </div>

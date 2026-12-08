@@ -1,78 +1,144 @@
+"""Inspection queues replace the old A-then-B rank and the knapsack."""
+
 from __future__ import annotations
 
 import unittest
 from dataclasses import replace
 
-from app.safety.dto import SafetyAssessment
-from app.safety.evaluate import evaluate_safety
-from app.safety.rank import RANK_POLICY, rank_inspections
-from app.safety.scenarios import compose_worklist, get_scenario, list_scenario_ids
+from app.safety.dto import AssetSnapshot, ElectricalObservation, ThermalPrediction
+from app.safety.queues import VERIFIED_LOSS_METHOD, build_worklist_from_snapshots
+from app.safety.scenarios import compose_worklist, list_scenario_ids
 
 
-def _with_loss(scenario_id: str, loss: float | None) -> SafetyAssessment:
-    snapshot = replace(get_scenario(scenario_id), power_loss_ratio=loss)
-    return evaluate_safety(snapshot)
+def _ids(items) -> list[str]:
+    return [item.scenario_id for item in items]
 
 
-class RankTests(unittest.TestCase):
-    def test_grade_order_a_b_c_then_null_queue(self) -> None:
+def _panel(
+    asset_id: str,
+    label: str,
+    *,
+    loss: float | None = None,
+    method: str | None = None,
+    provenance: str | None = None,
+    status: str = "single",
+    electrical: ElectricalObservation | None = None,
+) -> AssetSnapshot:
+    return AssetSnapshot(
+        asset_id=asset_id,
+        asset_type="panel",
+        thermal=ThermalPrediction(
+            predicted_class=label,
+            candidate_set=(label,) if status == "single" else (label, "Cell"),
+            uncertainty_status=status,  # type: ignore[arg-type]
+            model_name="swin_tiny_e0",
+            model_version="test",
+            top1_prob=0.9,
+            message=label,
+        ),
+        electrical=electrical
+        or ElectricalObservation(pattern="not_measured", provenance="simulated"),
+        power_loss_ratio=loss,
+        power_loss_method=method,
+        power_loss_provenance=provenance,  # type: ignore[arg-type]
+    )
+
+
+class CatalogQueueTests(unittest.TestCase):
+    def test_original_scenarios_keep_exclusive_queues(self) -> None:
+        worklist = compose_worklist(("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"))
+        self.assertEqual(_ids(worklist.urgent), ["S1", "S7"])
+        self.assertEqual(_ids(worklist.inspection), ["S3", "S8"])
+        self.assertEqual(_ids(worklist.review), ["S4", "S6", "S5"])
+        self.assertEqual(_ids(worklist.excluded), ["S2"])
+        self.assertEqual([item.rank for item in worklist.inspection], [1, 2])
+        self.assertTrue(all(item.rank is None for item in worklist.urgent))
+        self.assertEqual(worklist.inspection[0].inspection_priority, "Medium")
+        self.assertEqual(worklist.inspection[1].inspection_priority, "N/A")
+
+    def test_demo_order_puts_b_low_before_c_high(self) -> None:
         worklist = compose_worklist(list_scenario_ids())
-        grades = [item.assessment.safety_grade for item in worklist.ranked]
-        self.assertEqual(grades, ["A", "A", "B", "B", "B", "C", "C"])
+        inspection = _ids(worklist.inspection)
+        self.assertLess(inspection.index("D-BLOW"), inspection.index("D-OFF"))
+        self.assertLess(inspection.index("D-BLOW"), inspection.index("D-CR"))
+        self.assertLess(inspection.index("S3"), inspection.index("D-BLOW"))
         self.assertEqual(
-            [item.scenario_id for item in worklist.ranked],
-            ["S1", "S7", "S4", "S3", "S8", "S2", "S5"],
+            inspection,
+            [
+                "S3",
+                "D-BLOW",
+                "C-SOIL-OC",
+                "S8",
+                "D-NA",
+                "C-NA-OC",
+                "D-CR",
+                "D-OFF",
+                "D-CM",
+                "B-6225",
+                "D-HS",
+                "B-945",
+                "B-951",
+                "D-SH",
+                "D-VG",
+            ],
         )
-        self.assertEqual(len(worklist.needs_review), 1)
-        self.assertEqual(worklist.needs_review[0].scenario_id, "S6")
-        self.assertIsNone(worklist.needs_review[0].assessment.safety_grade)
-        self.assertEqual(worklist.needs_review[0].queue, "needs_review")
+        self.assertEqual(_ids(worklist.urgent), ["D-ARC", "S1", "A-ARC-150N", "S7"])
+        self.assertIn("D-TOP", _ids(worklist.review))
+        self.assertIn("D-UNC", _ids(worklist.review))
+        cracking = next(item for item in worklist.inspection if item.scenario_id == "D-CR")
+        self.assertEqual(cracking.inspection_priority, "High")
+        self.assertIn("유리 파손", cracking.recommended_action)
+        self.assertIn("절연 이상", cracking.recommended_action)
 
-    def test_null_grade_not_in_ranked_inspection_queue(self) -> None:
-        worklist = compose_worklist(("S6", "S2", "S1"))
-        ranked_ids = [item.scenario_id for item in worklist.ranked]
-        self.assertEqual(ranked_ids, ["S1", "S2"])
-        self.assertEqual([item.scenario_id for item in worklist.needs_review], ["S6"])
 
-    def test_known_loss_sorts_before_null_within_grade(self) -> None:
-        high = _with_loss("S3", 0.40)
-        low = _with_loss("S8", 0.10)
-        missing = evaluate_safety(get_scenario("S5"))
-        self.assertIsNone(missing.power_loss_ratio)
-        worklist = rank_inspections(
-            [missing, low, high],
-            scenario_ids=["S5", "S8", "S3"],
+class SyntheticOrderTests(unittest.TestCase):
+    def test_bare_ratio_does_not_reorder_verified_loss_does(self) -> None:
+        low = _panel("panel:LOW", "Soiling", loss=0.9)
+        high = _panel("panel:HIGH", "Soiling", loss=0.1)
+        bare = build_worklist_from_snapshots([("low", low), ("high", high)])
+        self.assertEqual(_ids(bare.inspection), ["high", "low"])
+
+        verified_low = replace(
+            low,
+            power_loss_method=VERIFIED_LOSS_METHOD,
+            power_loss_provenance="measured",
         )
-        order = [item.scenario_id for item in worklist.ranked]
-        self.assertEqual(order, ["S3", "S8", "S5"])
-        self.assertEqual(worklist.ranked[0].assessment.power_loss_ratio, 0.40)
-        self.assertEqual(worklist.ranked[1].assessment.power_loss_ratio, 0.10)
-        self.assertIsNone(worklist.ranked[2].assessment.power_loss_ratio)
+        verified_high = replace(
+            high,
+            power_loss_method=VERIFIED_LOSS_METHOD,
+            power_loss_provenance="measured",
+        )
+        verified = build_worklist_from_snapshots(
+            [("low", verified_low), ("high", verified_high)]
+        )
+        self.assertEqual(_ids(verified.inspection), ["low", "high"])
+        self.assertEqual(verified.inspection[0].verified_power_loss_ratio, 0.9)
 
-    def test_does_not_invent_loss_to_break_ties(self) -> None:
-        worklist = compose_worklist(("S3", "S4", "S5", "S8"))
-        for item in worklist.ranked:
-            self.assertIsNone(item.assessment.power_loss_ratio)
-        ids = [item.scenario_id for item in worklist.ranked]
-        asset_ids = [item.assessment.asset_id for item in worklist.ranked]
-        self.assertEqual(asset_ids, sorted(asset_ids))
-        self.assertEqual(ids, ["S4", "S3", "S8", "S5"])
+    def test_grade_a_and_top2_stay_out_of_inspection(self) -> None:
+        cracking = _panel("panel:CRACK", "Cracking")
+        urgent = replace(
+            cracking,
+            arc=None,
+            insulation=None,
+        )
+        from app.safety.dto import ArcObservation
 
-    def test_a_without_loss_still_outranks_b_with_loss(self) -> None:
-        a = evaluate_safety(get_scenario("S1"))
-        b = _with_loss("S8", 0.99)
-        worklist = rank_inspections([b, a], scenario_ids=["S8", "S1"])
-        self.assertEqual([item.scenario_id for item in worklist.ranked], ["S1", "S8"])
-
-    def test_rank_is_deterministic(self) -> None:
-        ids = ("S7", "S1", "S6", "S5", "S2")
-        first = compose_worklist(ids)
-        second = compose_worklist(ids)
-        self.assertEqual(first, second)
-
-    def test_policy_is_explicit(self) -> None:
-        self.assertIn("null is never treated as safe", RANK_POLICY)
-        self.assertIn("not replaced with 0", RANK_POLICY)
+        grade_a = replace(
+            cracking,
+            arc=ArcObservation(
+                status="positive",
+                provenance="lab_label",
+                scope="circuit",
+            ),
+        )
+        top2 = _panel("panel:TOP", "Cracking", status="top2")
+        worklist = build_worklist_from_snapshots(
+            [("a", grade_a), ("c", urgent), ("top", top2)]
+        )
+        self.assertEqual(_ids(worklist.urgent), ["a"])
+        self.assertEqual(_ids(worklist.inspection), ["c"])
+        self.assertEqual(_ids(worklist.review), ["top"])
+        self.assertIsNone(worklist.urgent[0].rank)
 
 
 if __name__ == "__main__":

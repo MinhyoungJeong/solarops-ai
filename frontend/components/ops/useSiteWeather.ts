@@ -91,3 +91,5 @@ export function useSiteWeather(siteId: SiteId) {
     refresh: load,
   };
 }
+
+export type SiteWeather = ReturnType<typeof useSiteWeather>;

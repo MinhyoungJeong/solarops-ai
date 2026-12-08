@@ -17,8 +17,8 @@ const config: Config = {
         charcoal: "#2C2C2C",
       },
       fontFamily: {
-        sans: ["var(--font-ibm-plex-mono)", "ui-monospace", "monospace"],
-        display: ["var(--font-ibm-plex-mono)", "ui-monospace", "monospace"],
+        sans: ["var(--font-wanted-sans)", "sans-serif"],
+        display: ["var(--font-wanted-sans)", "sans-serif"],
         mono: ["var(--font-ibm-plex-mono)", "ui-monospace", "monospace"],
       },
       borderRadius: {

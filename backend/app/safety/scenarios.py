@@ -6,6 +6,7 @@ catalog and never synthesizes measurements or risk scores.
 
 from __future__ import annotations
 
+import csv
 import json
 import random
 from dataclasses import replace
@@ -24,9 +25,43 @@ from app.safety.dto import (
     ThermalPrediction,
 )
 from app.safety.evaluate import evaluate_safety
-from app.safety.rank import RankedWorklist, rank_inspections
+from app.safety.queues import InspectionWorklist, build_worklist_from_snapshots
 
-SCENARIO_IDS: Tuple[str, ...] = ("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8")
+SCENARIO_IDS: Tuple[str, ...] = (
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6",
+    "S7",
+    "S8",
+    "D-OFF",
+    "D-HS",
+    "D-CM",
+    "D-BLOW",
+    "D-CR",
+    "D-SH",
+    "D-VG",
+    "D-NA",
+    "D-TOP",
+    "D-UNC",
+    "D-ARC",
+    "A-ARC-150N",
+    "A-ARC-NEG",
+    "B-817",
+    "B-2081",
+    "B-4662",
+    "B-3958",
+    "B-6225",
+    "B-951",
+    "B-945",
+    "B-4886",
+    "B-3757",
+    "B-3773",
+    "C-SOIL-OC",
+    "C-NA-OC",
+)
 
 ARC_WINDOWS_PATH = (
     Path(__file__).resolve().parents[2] / "ml" / "scenarios" / "arc_windows_5.json"
@@ -106,6 +141,16 @@ _THERMAL = {
         message="No-Anomaly (확률 75%)",
         provenance="measured",
     ),
+    "93": ThermalPrediction(
+        predicted_class="Offline-Module",
+        candidate_set=("Offline-Module",),
+        uncertainty_status="single",
+        model_name="swin_tiny_e0",
+        model_version=SWIN_E0_VERSION,
+        top1_prob=0.763,
+        message="Offline-Module (확률 76%)",
+        provenance="measured",
+    ),
 }
 
 _NOT_MEASURED_CHANNEL = ChannelObservation(status="not_measured", provenance="simulated")
@@ -124,7 +169,114 @@ SCENARIO_TITLES: Mapping[str, str] = {
     "S6": "CP 판단 보류, 기타 센서 없음",
     "S7": "합성 절연 불합격",
     "S8": "열화상 AI 정상 vs 전기 Open Circuit",
+    "D-OFF": "시연: Offline-Module single",
+    "D-HS": "시연: Hot-Spot single",
+    "D-CM": "시연: Cell-Multi single",
+    "D-BLOW": "시연: Soiling single + 개방회로 가상 결합",
+    "D-CR": "시연: Cracking single",
+    "D-SH": "시연: Shadowing single",
+    "D-VG": "시연: Vegetation single",
+    "D-NA": "시연: No-Anomaly single + 개방회로 가상 결합",
+    "D-TOP": "시연: CP top2",
+    "D-UNC": "시연: CP uncertain",
+    "D-ARC": "시연: 회로 아크 양성",
+    "A-ARC-150N": "아크 실험 레이블 양성, 150 nF",
+    "A-ARC-NEG": "아크 실험 레이블 음성, 전류 범위 조건",
+    "B-817": "저장 추론: Offline-Module / No-Anomaly",
+    "B-2081": "저장 추론: Diode / Hot-Spot",
+    "B-4662": "저장 추론: Cell-Multi / Cell",
+    "B-3958": "저장 추론: Cell-Multi / Cell / Vegetation",
+    "B-6225": "추가 추론: Cell single",
+    "B-951": "추가 추론: Diode-Multi single",
+    "B-945": "추가 추론: Diode-Multi single",
+    "B-4886": "Validation 상위 쌍: Cell / Vegetation",
+    "B-3757": "Validation 상위 쌍: Cracking / Cell-Multi",
+    "B-3773": "Validation 상위 쌍: Vegetation / Cell-Multi",
+    "C-SOIL-OC": "Soiling single과 다른 날짜의 개방회로 가상 결합",
+    "C-NA-OC": "No-Anomaly 예측과 다른 날짜의 개방회로 가상 결합",
 }
+
+EXTRA_INFERENCE_PATH = (
+    Path(__file__).resolve().parents[2] / "ml" / "scenarios" / "demo_extra_inference.json"
+)
+MANIFEST_PATH = (
+    Path(__file__).resolve().parents[2] / "ml" / "solarops_model" / "demo_manifest.csv"
+)
+DS226_ROWS_PATH = (
+    Path(__file__).resolve().parents[2] / "ml" / "scenarios" / "ds226_rows.json"
+)
+
+THERMAL_IMAGE_URLS: Mapping[str, str] = {
+    "S3": "/demo-gallery/1471.jpg",
+    "S4": "/demo-gallery/6795.jpg",
+    "S5": "/demo-gallery/9085.jpg",
+    "S6": "/demo-gallery/184.jpg",
+    "S8": "/demo-gallery/639.jpg",
+    "D-OFF": "/demo-gallery/93.jpg",
+    "D-HS": "/demo-gallery/6957.jpg",
+    "D-CM": "/demo-gallery/4057.jpg",
+    "D-BLOW": "/legacy-gallery/8251_Soiling.jpg",
+    "D-CR": "/legacy-gallery/7655_Cracking.jpg",
+    "D-SH": "/legacy-gallery/2694_Shadowing.jpg",
+    "D-VG": "/legacy-gallery/8482_Vegetation.jpg",
+    "D-NA": "/demo-gallery/639.jpg",
+    "D-TOP": "/demo-gallery/9085.jpg",
+    "D-UNC": "/demo-gallery/184.jpg",
+    "B-817": "/demo-gallery/817.jpg",
+    "B-2081": "/demo-gallery/2081.jpg",
+    "B-4662": "/demo-gallery/4662.jpg",
+    "B-3958": "/demo-gallery/3958.jpg",
+    "B-6225": "/legacy-gallery/6225_Cell.jpg",
+    "B-951": "/legacy-gallery/951_Diode-Multi.jpg",
+    "B-945": "/legacy-gallery/945_Diode-Multi_UNKNOWN.jpg",
+    "B-4886": "/legacy-gallery/4886.jpg",
+    "B-3757": "/legacy-gallery/3757.jpg",
+    "B-3773": "/legacy-gallery/3773.jpg",
+    "C-SOIL-OC": "/legacy-gallery/8251_Soiling.jpg",
+    "C-NA-OC": "/demo-gallery/639.jpg",
+}
+
+# Thematic sites are disjoint. Priority Demo is their union, each id once.
+DEMO_SITE_SCENARIOS = {
+    "daejeon-a": (
+        "S1",
+        "A-ARC-150N",
+        "S7",
+        "S3",
+        "S4",
+        "S5",
+        "S2",
+        "A-ARC-NEG",
+    ),
+    "daejeon-b": (
+        "D-CM",
+        "D-VG",
+        "B-817",
+        "B-2081",
+        "B-4662",
+        "B-3958",
+        "S6",
+        "B-6225",
+        "B-951",
+        "B-945",
+        "B-4886",
+        "B-3757",
+        "B-3773",
+    ),
+    "daejeon-c": (
+        "C-SOIL-OC",
+        "C-NA-OC",
+        "D-CR",
+        "D-OFF",
+        "D-HS",
+        "D-SH",
+    ),
+}
+DEMO_SITE_SCENARIOS["priority-demo"] = (
+    DEMO_SITE_SCENARIOS["daejeon-a"]
+    + DEMO_SITE_SCENARIOS["daejeon-b"]
+    + DEMO_SITE_SCENARIOS["daejeon-c"]
+)
 
 
 @lru_cache(maxsize=1)
@@ -202,6 +354,158 @@ def _shading_ds226() -> ElectricalObservation:
         power_w=0.7987482421874925,
         label_text="Shading",
     )
+
+
+def _extra_thermal(filename: str) -> ThermalPrediction:
+    payload = json.loads(EXTRA_INFERENCE_PATH.read_text(encoding="utf-8"))
+    row = next(item for item in payload["images"] if item["file"] == filename)
+    return ThermalPrediction(
+        predicted_class=row["top1"],
+        candidate_set=tuple(row["candidate_set"]),
+        uncertainty_status=row["display"],
+        model_name="swin_tiny_e0",
+        model_version=SWIN_E0_VERSION,
+        top1_prob=float(row["top1_prob"]),
+        message=row["message"],
+        provenance="measured",
+    )
+
+
+@lru_cache(maxsize=1)
+def _manifest_rows() -> Tuple[dict, ...]:
+    with MANIFEST_PATH.open(encoding="utf-8-sig", newline="") as handle:
+        return tuple(csv.DictReader(handle))
+
+
+def _manifest_thermal(image_id: str) -> ThermalPrediction:
+    """Stored demo_manifest.csv row. Does not call the model again."""
+
+    row = next(item for item in _manifest_rows() if item["image_id"] == image_id)
+    classes = tuple(part for part in row["candidate_set"].split("|") if part)
+    status = row["display"]
+    top1 = row["top1"]
+    second = classes[1] if len(classes) > 1 else top1
+    probability = float(row["top1_prob"])
+    if status == "single":
+        message = f"{top1} (확률 {probability:.0%})"
+    elif status == "top2":
+        message = f"{top1} 또는 {second} 중 하나일 가능성이 높습니다. 현장 확인이 필요합니다."
+    else:
+        message = f"판단 보류: {top1} 또는 {second} 등 여러 유형이 가능합니다. 현장 확인을 권장합니다."
+    return ThermalPrediction(
+        predicted_class=top1,
+        candidate_set=classes,
+        uncertainty_status=status,  # type: ignore[arg-type]
+        model_name="swin_tiny_e0",
+        model_version=SWIN_E0_VERSION,
+        top1_prob=probability,
+        message=message,
+        provenance="measured",
+    )
+
+
+def _ds226_row(source_row: int) -> ElectricalObservation:
+    payload = json.loads(DS226_ROWS_PATH.read_text(encoding="utf-8"))
+    row = next(item for item in payload["rows"] if item["source_row"] == source_row)
+    return ElectricalObservation(
+        pattern=row["pattern"],
+        provenance="measured",
+        source_row=int(row["source_row"]),
+        current_a=float(row["current_a"]),
+        voltage_v=float(row["voltage_v"]),
+        irradiance=float(row["irradiance"]),
+        temperature_c=float(row["temperature_c"]),
+        power_w=float(row["power_w"]),
+        current_clipped=bool(row["current_clipped"]),
+        negative_power=bool(row["negative_power"]),
+        label_text=row["label_s1"],
+    )
+
+
+def _arc_circuit(asset_id: str, window_id: str) -> AssetSnapshot:
+    return AssetSnapshot(
+        asset_id=asset_id,
+        asset_type="circuit",
+        related_assets=(),
+        thermal=None,
+        electrical=_NOT_MEASURED_ELECTRICAL,
+        arc=arc_from_window(window_id),
+        insulation=_NOT_MEASURED_CHANNEL,
+        ground=_NOT_MEASURED_CHANNEL,
+        power_loss_ratio=None,
+        binding_provenance="measured",
+    )
+
+
+def _panel(
+    asset_id: str,
+    thermal: ThermalPrediction,
+    *,
+    electrical: ElectricalObservation | None = None,
+    binding: str = "measured",
+    related: Tuple[RelatedAsset, ...] = (),
+) -> AssetSnapshot:
+    return AssetSnapshot(
+        asset_id=asset_id,
+        asset_type="panel",
+        related_assets=related,
+        thermal=thermal,
+        electrical=electrical or _NOT_MEASURED_ELECTRICAL,
+        arc=None,
+        insulation=_NOT_MEASURED_CHANNEL,
+        ground=_NOT_MEASURED_CHANNEL,
+        power_loss_ratio=None,
+        binding_provenance=binding,  # type: ignore[arg-type]
+    )
+
+
+def _demo_snapshots() -> Dict[str, AssetSnapshot]:
+    """Priority-demo inputs. Predictions are stored E0 outputs, not hand labels."""
+
+    open_circuit = replace(_open_circuit_ds226(), provenance="virtual_bind")
+    ds226 = (
+        RelatedAsset(
+            asset_id="panel:DS226-S1",
+            relation="virtual_bind",
+            provenance="virtual_bind",
+        ),
+    )
+    return {
+        "D-OFF": _panel("panel:PV-93", _THERMAL["93"]),
+        "D-HS": _panel("panel:PV-6957", _THERMAL["6957"]),
+        "D-CM": _panel("panel:PV-4057", _THERMAL["4057"]),
+        "D-BLOW": _panel(
+            "panel:PV-8251",
+            _extra_thermal("8251_Soiling.jpg"),
+            electrical=open_circuit,
+            binding="virtual_bind",
+            related=ds226,
+        ),
+        "D-CR": _panel("panel:PV-7655", _extra_thermal("7655_Cracking.jpg")),
+        "D-SH": _panel("panel:PV-2694", _extra_thermal("2694_Shadowing.jpg")),
+        "D-VG": _panel("panel:PV-8482", _extra_thermal("8482_Vegetation.jpg")),
+        "D-NA": _panel(
+            "panel:PV-639-demo",
+            _THERMAL["639"],
+            electrical=open_circuit,
+            binding="virtual_bind",
+            related=ds226,
+        ),
+        "D-TOP": _panel("panel:PV-9085-demo", _THERMAL["9085"]),
+        "D-UNC": _panel("panel:PV-184-demo", _THERMAL["184"]),
+        "D-ARC": AssetSnapshot(
+            asset_id="circuit:DEMO-ARC",
+            asset_type="circuit",
+            related_assets=(),
+            thermal=None,
+            electrical=_NOT_MEASURED_ELECTRICAL,
+            arc=arc_from_window("arc_41770_I1_600V_9A_10uF_target1"),
+            insulation=_NOT_MEASURED_CHANNEL,
+            ground=_NOT_MEASURED_CHANNEL,
+            power_loss_ratio=None,
+            binding_provenance="virtual_bind",
+        ),
+    }
 
 
 def _build_catalog() -> Dict[str, AssetSnapshot]:
@@ -338,6 +642,54 @@ def _build_catalog() -> Dict[str, AssetSnapshot]:
             power_loss_ratio=None,
             binding_provenance="virtual_bind",
         ),
+        **_demo_snapshots(),
+        **_presentation_snapshots(),
+    }
+
+
+def _presentation_snapshots() -> Dict[str, AssetSnapshot]:
+    """Added demonstration inputs. S1–S8 and the original D-* snapshots stay unchanged."""
+
+    ds226 = (
+        RelatedAsset(
+            asset_id="panel:DS226-S1",
+            relation="virtual_bind",
+            provenance="virtual_bind",
+        ),
+    )
+    return {
+        "A-ARC-150N": _arc_circuit(
+            "circuit:I1-600V-9A-150nF",
+            "arc_43735_I1_600V_9A_150nF_target1",
+        ),
+        "A-ARC-NEG": _arc_circuit(
+            "circuit:I1-600V-3Ato15A-10uF",
+            "arc_75036_I1_600V_3Ato15A_10uF_target0",
+        ),
+        "B-817": _panel("panel:PV-817", _manifest_thermal("817")),
+        "B-2081": _panel("panel:PV-2081", _manifest_thermal("2081")),
+        "B-4662": _panel("panel:PV-4662", _manifest_thermal("4662")),
+        "B-3958": _panel("panel:PV-3958", _manifest_thermal("3958")),
+        "B-6225": _panel("panel:PV-6225", _extra_thermal("6225_Cell.jpg")),
+        "B-951": _panel("panel:PV-951", _extra_thermal("951_Diode-Multi.jpg")),
+        "B-945": _panel("panel:PV-945", _extra_thermal("945_Diode-Multi_UNKNOWN.jpg")),
+        "B-4886": _panel("panel:PV-4886", _extra_thermal("4886.jpg")),
+        "B-3757": _panel("panel:PV-3757", _extra_thermal("3757.jpg")),
+        "B-3773": _panel("panel:PV-3773", _extra_thermal("3773.jpg")),
+        "C-SOIL-OC": _panel(
+            "panel:PV-8251-oc",
+            _extra_thermal("8251_Soiling.jpg"),
+            electrical=replace(_ds226_row(45212), provenance="virtual_bind"),
+            binding="virtual_bind",
+            related=ds226,
+        ),
+        "C-NA-OC": _panel(
+            "panel:PV-639-oc",
+            _THERMAL["639"],
+            electrical=replace(_ds226_row(76949), provenance="virtual_bind"),
+            binding="virtual_bind",
+            related=ds226,
+        ),
     }
 
 
@@ -371,13 +723,12 @@ def sample_scenario_ids(k: int, *, seed: int) -> List[str]:
     return random.Random(seed).sample(ids, k)
 
 
-def compose_worklist(scenario_ids: Sequence[str]) -> RankedWorklist:
+def compose_worklist(scenario_ids: Sequence[str]) -> InspectionWorklist:
     unknown = [sid for sid in scenario_ids if sid not in catalog()]
     if unknown:
         raise KeyError(f"unknown scenario_id(s): {unknown}")
-    assessments = [evaluate_scenario(sid) for sid in scenario_ids]
-    return rank_inspections(assessments, scenario_ids=list(scenario_ids))
+    return build_worklist_from_snapshots([(sid, get_scenario(sid)) for sid in scenario_ids])
 
 
-def sample_worklist(k: int, *, seed: int) -> RankedWorklist:
+def sample_worklist(k: int, *, seed: int) -> InspectionWorklist:
     return compose_worklist(sample_scenario_ids(k, seed=seed))
