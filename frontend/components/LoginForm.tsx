@@ -2,8 +2,10 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useI18n } from "@/lib/i18n";
 
 export function LoginForm() {
+  const { t } = useI18n();
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
 
@@ -17,7 +19,7 @@ export function LoginForm() {
     <form onSubmit={handleSubmit} className="space-y-5">
       <label className="block">
         <span className="mb-2 block text-xs uppercase tracking-[0.16em] text-muted">
-          Email
+          {t("login.email")}
         </span>
         <input
           type="email"
@@ -29,7 +31,7 @@ export function LoginForm() {
       </label>
       <label className="block">
         <span className="mb-2 block text-xs uppercase tracking-[0.16em] text-muted">
-          Password
+          {t("login.password")}
         </span>
         <input
           type="password"
@@ -40,14 +42,14 @@ export function LoginForm() {
         />
       </label>
       <p className="text-sm text-muted">
-        Mock login only. Supabase Auth will be connected in a later step.
+        {t("login.mock")}
       </p>
       <button
         type="submit"
         disabled={submitting}
         className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-amber px-5 py-3 text-sm font-medium text-white disabled:opacity-70"
       >
-        {submitting ? "Entering…" : "Get started"}
+        {submitting ? t("login.entering") : t("nav.getStarted")}
         <span className="grid h-6 w-6 place-items-center rounded-full bg-white/15 text-xs">
           →
         </span>

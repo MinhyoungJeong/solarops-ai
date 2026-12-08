@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono } from "next/font/google";
+import { LanguageProvider } from "@/lib/i18n";
 import "./globals.css";
 
 const plexMono = IBM_Plex_Mono({
@@ -25,7 +26,7 @@ export default function RootLayout({
       <body
         className={`${plexMono.variable} bg-[#f7f7f5] font-sans text-ink antialiased`}
       >
-        {children}
+        <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>
   );

@@ -1,10 +1,11 @@
+import type { FieldExecution, FollowUpTask, InspectionSession, SessionWeather } from "./inspection-session";
 import type {
   AgentReply,
-  OptimizeResult,
+  FieldConfirmation,
+  InspectionWorklist,
+  WorkStatus,
   Panel,
   PanelDetail,
-  SafetyOptimizeResult,
-  SafetyScenarioSummary,
 } from "./types";
 
 export function getApiBaseUrl() {
@@ -52,31 +53,107 @@ export async function getPanel(id: string) {
   }
 }
 
-export async function optimizeMaintenance(availableMinutes: number) {
-  return apiFetch<OptimizeResult>("/api/optimize", {
+export async function getInspectionWorklist(scenarioIds: string[]) {
+  return apiFetch<InspectionWorklist>("/api/safety/worklist", {
     method: "POST",
-    body: JSON.stringify({ available_minutes: availableMinutes }),
+    body: JSON.stringify({ scenario_ids: scenarioIds }),
   });
 }
 
-export async function getSafetyScenarios() {
-  const body = await apiFetch<{ scenarios: SafetyScenarioSummary[] }>(
-    "/api/safety/scenarios",
-  );
-  return body.scenarios;
+export async function saveFieldConfirmation(scenarioId: string, userClass: string) {
+  return apiFetch<FieldConfirmation>(`/api/safety/confirmations/${scenarioId}`, {
+    method: "PUT",
+    body: JSON.stringify({ user_class: userClass }),
+  });
 }
 
-export async function optimizeSafetyInspection(
-  availableMinutes: number,
-  scenarioIds: string[],
-) {
-  return apiFetch<SafetyOptimizeResult>("/api/safety/optimize", {
+export async function resetFieldConfirmation(scenarioId: string) {
+  return apiFetch<{ confirmation: null }>(`/api/safety/confirmations/${scenarioId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function saveWorkStatus(scenarioId: string, workStatus: WorkStatus) {
+  return apiFetch<{ scenario_id: string; work_status: WorkStatus }>(
+    `/api/safety/work-status/${scenarioId}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ work_status: workStatus }),
+    },
+  );
+}
+
+export async function createInspectionSession(siteId: string, scenarioIds: string[], weather: SessionWeather | null) {
+  return apiFetch<InspectionSession>("/api/safety/inspection-sessions", {
     method: "POST",
+    body: JSON.stringify({ site_id: siteId, scenario_ids: scenarioIds, weather }),
+  });
+}
+
+export async function listInspectionSessions(siteId: string, status?: InspectionSession["status"]) {
+  const query = status ? `&status=${encodeURIComponent(status)}` : "";
+  return apiFetch<{ sessions: InspectionSession[] }>(
+    `/api/safety/inspection-sessions?site_id=${encodeURIComponent(siteId)}${query}`,
+  );
+}
+
+export async function getInspectionSession(sessionId: string) {
+  return apiFetch<InspectionSession>(`/api/safety/inspection-sessions/${sessionId}`);
+}
+
+export async function saveInspectionSession(session: InspectionSession) {
+  return apiFetch<InspectionSession>(`/api/safety/inspection-sessions/${session.session_id}`, {
+    method: "PUT",
     body: JSON.stringify({
-      scenario_ids: scenarioIds,
-      available_minutes: availableMinutes,
-      optimization_mode: "safety_inspection",
+      step: session.step,
+      asset_index: session.asset_index,
+      review_index: session.review_index,
+      focus: session.focus,
+      return_to_review: session.return_to_review,
+      urgent_responses: session.urgent_responses,
+      drafts: session.drafts,
+      weather: session.weather,
+      selected_ids: session.selected_ids,
+      plan_assignee: session.plan_assignee,
+      instructions: session.instructions,
     }),
+  });
+}
+
+export async function listFieldExecution(sessionId: string) {
+  return apiFetch<{ records: FieldExecution[] }>(
+    `/api/safety/field-execution?session_id=${encodeURIComponent(sessionId)}`,
+  );
+}
+
+export async function saveFieldExecution(sessionId: string, scenarioId: string, body: Partial<FieldExecution> & { stage: FieldExecution["stage"]; register_report?: boolean }) {
+  return apiFetch<FieldExecution>(`/api/safety/field-execution/${sessionId}/${scenarioId}`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function listFollowUps(sessionId: string) {
+  return apiFetch<{ tasks: FollowUpTask[] }>(`/api/safety/follow-ups?session_id=${encodeURIComponent(sessionId)}`);
+}
+
+export async function createFollowUp(body: { session_id: string; scenario_id: string; title: string; detail?: string; assignee?: string; due_at?: string | null }) {
+  return apiFetch<FollowUpTask>("/api/safety/follow-ups", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateFollowUp(taskId: string, body: Partial<Pick<FollowUpTask, "status" | "result_note" | "assignee" | "due_at" | "detail">>) {
+  return apiFetch<FollowUpTask>(`/api/safety/follow-ups/${taskId}`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function submitInspectionSession(sessionId: string) {
+  return apiFetch<InspectionSession>(`/api/safety/inspection-sessions/${sessionId}/submit`, {
+    method: "POST",
   });
 }
 

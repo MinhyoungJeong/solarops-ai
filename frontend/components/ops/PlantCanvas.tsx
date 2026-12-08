@@ -5,10 +5,11 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import type { SafetyOptimizeAsset } from "@/lib/types";
-import { CIRCUIT_PLACEMENTS, type GradeFilter, type SiteId } from "@/lib/site-layout";
+import type { WorklistItem } from "@/lib/types";
+import { CIRCUIT_PLACEMENTS, displayAssetId, type GradeFilter, type SiteId } from "@/lib/site-layout";
 import type { DayPeriod, MoonState } from "@/lib/solar";
 import type { WeatherCondition } from "@/lib/weather-types";
+import { useI18n } from "@/lib/i18n";
 import { composeLook } from "@/lib/weather-look";
 import { makeForestTexture, makeMountainLayers } from "@/lib/mountain-terrain";
 import { WeatherEnvironment } from "@/components/ops/WeatherEnvironment";
@@ -23,7 +24,7 @@ import {
   type PropBox,
 } from "@/lib/plant-geometry";
 
-function matchesFilter(asset: SafetyOptimizeAsset | undefined, filter: GradeFilter) {
+function matchesFilter(asset: WorklistItem | undefined, filter: GradeFilter) {
   if (filter === "all") return true;
   if (!asset) return false;
   if (filter === "review") {
@@ -32,7 +33,7 @@ function matchesFilter(asset: SafetyOptimizeAsset | undefined, filter: GradeFilt
   return asset.safety_grade === filter;
 }
 
-function overlayTone(asset: SafetyOptimizeAsset | undefined) {
+function overlayTone(asset: WorklistItem | undefined) {
   if (!asset || asset.safety_grade === "A") return null;
   const review =
     asset.cp_status === "top2" || asset.cp_status === "uncertain" || asset.in_needs_review;
@@ -253,7 +254,7 @@ function HazardLayer({
   onSelect,
 }: {
   cells: LayoutModule[];
-  assets: Map<string, SafetyOptimizeAsset>;
+  assets: Map<string, WorklistItem>;
   filter: GradeFilter;
   selectedId: string | null;
   onSelect: (scenarioId: string) => void;
@@ -364,15 +365,16 @@ function CircuitRiskRange({
   onSelect,
 }: {
   plant: PlantModel;
-  assets: Map<string, SafetyOptimizeAsset>;
+  assets: Map<string, WorklistItem>;
   filter: GradeFilter;
   selectedId: string | null;
   onSelect: (scenarioId: string) => void;
 }) {
+  const { t: tr } = useI18n();
   const circuits = CIRCUIT_PLACEMENTS[plant.siteId]
     .map((item) => assets.get(item.scenarioId))
     .filter(
-      (asset): asset is SafetyOptimizeAsset =>
+      (asset): asset is WorklistItem =>
         asset != null && asset.safety_grade === "A",
     );
   const visible = filter === "all" || filter === "A" || filter === "B";
@@ -469,8 +471,8 @@ function CircuitRiskRange({
             selectedId === primary.scenario_id ? "bg-red-700 ring-2 ring-white" : "bg-red-700/90"
           }`}
         >
-          <p className="text-sm font-medium">A · Circuit risk</p>
-          <p className="mt-0.5 text-xs text-white/85">Location unknown · virtual range</p>
+          <p className="text-sm font-medium">{tr("map.circuitTitle")}</p>
+          <p className="mt-0.5 text-xs text-white/85">{tr("map.circuitBody")}</p>
         </button>
       </Html>
     </group>
@@ -714,6 +716,124 @@ function CameraRig({
   );
 }
 
+type InspectionMode = "accepted" | "panel" | "recording";
+
+function InspectionFocus({
+  siteId,
+  scenarioId,
+  label,
+  mode,
+  paused,
+}: {
+  siteId: SiteId;
+  scenarioId: string | null;
+  label: string;
+  mode: InspectionMode | null;
+  paused: boolean;
+}) {
+  const { t } = useI18n();
+  const cell = scenarioId && mode ? cellForScenario(siteId, scenarioId) : null;
+  const reduce = prefersReducedMotion();
+  const glow = useRef<THREE.MeshBasicMaterial>(null);
+  const edge = useRef<THREE.LineBasicMaterial>(null);
+  const ringA = useRef<THREE.Mesh>(null);
+  const ringB = useRef<THREE.Mesh>(null);
+  const ringMatA = useRef<THREE.MeshBasicMaterial>(null);
+  const ringMatB = useRef<THREE.MeshBasicMaterial>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const edges = useMemo(() => {
+    const box = new THREE.BoxGeometry(PANEL_W + 0.34, PANEL_THICK + 0.16, PANEL_D + 0.34);
+    const geometry = new THREE.EdgesGeometry(box);
+    box.dispose();
+    return geometry;
+  }, []);
+  const euler = useMemo(
+    () => new THREE.Euler(-(cell?.tilt ?? 0), cell?.yaw ?? 0, 0, "YXZ"),
+    [cell?.tilt, cell?.yaw],
+  );
+  useEffect(() => () => edges.dispose(), [edges]);
+  useFrame(({ clock }) => {
+    const live = mode === "panel" || mode === "recording";
+    if (!live || reduce || pausedRef.current) return;
+    const cycle = (clock.elapsedTime % 1.75) / 1.75;
+    const wave = 0.5 + 0.5 * Math.sin(cycle * Math.PI * 2);
+    if (glow.current) glow.current.opacity = 0.42 + wave * 0.4;
+    if (edge.current) edge.current.opacity = 0.78 + wave * 0.22;
+    [ringA, ringB].forEach((ring, index) => {
+      const material = index === 0 ? ringMatA.current : ringMatB.current;
+      const phase = (cycle + index * 0.5) % 1;
+      if (ring.current) ring.current.scale.set(0.86 + phase * 0.16, 0.95 + phase * 0.7, 1);
+      if (material) material.opacity = (1 - phase) * 0.55;
+    });
+  });
+  if (!cell || !mode) return null;
+  const live = mode === "panel" || mode === "recording";
+  const status = mode === "recording" ? t("focus.recording") : mode === "accepted" ? t("focus.accepted") : t("focus.inspecting");
+  return (
+    <group>
+      {live ? (
+        <Html position={[cell.position.x, cell.position.y + 0.15, cell.position.z]} center zIndexRange={[24, 0]} style={{ pointerEvents: "none" }}>
+          <div className={`relative h-6 w-6 ${paused ? "inspection-motion-paused" : ""}`} data-inspection-ring="true">
+            <span className="inspection-screen-ring" />
+            <span className="inspection-screen-ring inspection-screen-ring-late" />
+          </div>
+        </Html>
+      ) : null}
+      {live ? (
+        <group position={[cell.position.x, cell.position.y + 0.08, cell.position.z]}>
+          {[ringA, ringB].map((ring, index) => (
+            <mesh key={index} ref={ring} scale={[0.86, 0.95, 1]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={3} raycast={() => null}>
+              <ringGeometry args={[1.05, 1.22, 64]} />
+              <meshBasicMaterial
+                ref={index === 0 ? ringMatA : ringMatB}
+                color="#a5f3fc"
+                transparent
+                opacity={0.4}
+                depthWrite={false}
+                toneMapped={false}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+          ))}
+        </group>
+      ) : null}
+      <group position={[cell.position.x, cell.position.y + 0.04, cell.position.z]} rotation={euler}>
+        {live ? (
+          <>
+            <mesh renderOrder={4} raycast={() => null}>
+              <boxGeometry args={[PANEL_W + 0.46, PANEL_THICK + 0.22, PANEL_D + 0.46]} />
+              <meshBasicMaterial ref={glow} color="#67e8f9" transparent opacity={0.55} depthWrite={false} toneMapped={false} />
+            </mesh>
+            <lineSegments geometry={edges} renderOrder={5} raycast={() => null}>
+              <lineBasicMaterial ref={edge} color="#ecfeff" transparent opacity={1} toneMapped={false} />
+            </lineSegments>
+          </>
+        ) : null}
+      </group>
+      <Html position={[cell.position.x, cell.position.y + 18, cell.position.z]} center zIndexRange={[30, 0]} style={{ pointerEvents: "none" }}>
+        <div className={`flex flex-col items-center ${paused ? "inspection-motion-paused" : ""}`} data-inspection-panel={cell.scenarioId} data-inspection-mode={mode}>
+          {mode === "panel" ? (
+            <div className="mb-1 grid h-9 w-9 place-items-center rounded-2xl bg-ink/90 text-white shadow-lg ring-2 ring-white">
+              <svg viewBox="0 0 24 24" className="inspection-hammer h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                <path d="M4 19l6-6" />
+                <path d="M9 14l7-7 3 3-7 7-3-3z" />
+                <path d="M14 5l4 4" />
+              </svg>
+            </div>
+          ) : null}
+          <div className="whitespace-nowrap rounded-full bg-ink/90 px-3 py-1.5 text-[13px] font-semibold text-white shadow-lg ring-2 ring-white">
+            <span className={`mr-2 inline-block h-1.5 w-1.5 rounded-full bg-cyan-200 align-middle ${live ? "inspection-status-dot" : ""}`} />
+            <span className="font-mono">{label}</span>
+            <span className="mx-1.5 text-white/70">·</span>
+            {status}
+          </div>
+        </div>
+      </Html>
+    </group>
+  );
+}
+
 function Scene({
   siteId,
   assets,
@@ -728,9 +848,12 @@ function Scene({
   sun,
   moon,
   onSelect,
+  activePanelId,
+  inspectionMode,
+  motionPaused,
 }: {
   siteId: SiteId;
-  assets: SafetyOptimizeAsset[];
+  assets: WorklistItem[];
   selectedId: string | null;
   filter: GradeFilter;
   focusNonce: number;
@@ -742,6 +865,9 @@ function Scene({
   sun: [number, number, number];
   moon: MoonState;
   onSelect: (scenarioId: string) => void;
+  activePanelId: string | null;
+  inspectionMode: "accepted" | "panel" | "recording" | null;
+  motionPaused: boolean;
 }) {
   const plant = getPlant(siteId);
   const byScenario = useMemo(
@@ -788,6 +914,13 @@ function Scene({
         selectedId={selectedId}
         onSelect={onSelect}
       />
+      <InspectionFocus
+        siteId={siteId}
+        scenarioId={activePanelId}
+        label={activePanelId ? displayAssetId(byScenario.get(activePanelId)?.asset_id ?? activePanelId) : ""}
+        mode={inspectionMode}
+        paused={motionPaused}
+      />
     </>
   );
 }
@@ -806,9 +939,12 @@ export function PlantCanvas({
   sun,
   moon,
   onSelect,
+  activePanelId = null,
+  inspectionMode = null,
+  motionPaused = false,
 }: {
   siteId: SiteId;
-  assets: SafetyOptimizeAsset[];
+  assets: WorklistItem[];
   selectedId: string | null;
   filter: GradeFilter;
   focusNonce: number;
@@ -820,6 +956,9 @@ export function PlantCanvas({
   sun: [number, number, number];
   moon: MoonState;
   onSelect: (scenarioId: string) => void;
+  activePanelId?: string | null;
+  inspectionMode?: "accepted" | "panel" | "recording" | null;
+  motionPaused?: boolean;
 }) {
   return (
     <Canvas
@@ -844,6 +983,9 @@ export function PlantCanvas({
         sun={sun}
         moon={moon}
         onSelect={onSelect}
+        activePanelId={activePanelId}
+        inspectionMode={inspectionMode}
+        motionPaused={motionPaused}
       />
     </Canvas>
   );

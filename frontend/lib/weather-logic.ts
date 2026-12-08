@@ -79,6 +79,13 @@ export function isNight(at: Date, lat: number, lon: number) {
   return solarElevationDeg(at, lat, lon) < -0.5;
 }
 
+/** Display-only. KMA sentinels such as -998.9 are missing, not a measurement. */
+export function displayWeatherNumber(value: number | null | undefined): number | null {
+    if (value == null || !Number.isFinite(value)) return null;
+    if (value <= -90 || value >= 900) return null;
+    return value;
+}
+
 export function parseKmaNumber(raw: string | number | undefined | null): number | null {
   if (raw == null) return null;
   const text = String(raw).trim();

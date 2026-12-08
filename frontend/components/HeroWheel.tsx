@@ -1,41 +1,43 @@
 "use client";
 
 import { useState } from "react";
+import { useI18n } from "@/lib/i18n";
 
 const slices = [
   {
-    label: "Thermal Inspection",
+    label: "home.wheel.thermal",
     image:
       "https://images.unsplash.com/photo-1509391366360-2e959784a276?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "Energy Simulation",
+    label: "home.wheel.energy",
     image:
       "https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "Maintenance Planning",
+    label: "home.wheel.plan",
     image:
       "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "Anomaly Detection",
+    label: "home.wheel.anomaly",
     image:
       "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "AI Assistant",
+    label: "home.wheel.assistant",
     image:
       "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=800&q=80",
   },
   {
-    label: "Fleet Monitoring",
+    label: "home.wheel.fleet",
     image:
       "https://images.unsplash.com/photo-1466611653911-95081537e5b7?auto=format&fit=crop&w=800&q=80",
   },
 ];
 
 export function HeroWheel() {
+  const { t } = useI18n();
   const sliceAngle = 360 / slices.length;
   const [active, setActive] = useState<number | null>(null);
 
@@ -104,7 +106,7 @@ export function HeroWheel() {
                       hovered ? "scale-105 shadow-[0_8px_18px_rgba(16,34,61,0.28)]" : ""
                     }`}
                   >
-                    {slice.label}
+                    {t(slice.label)}
                   </div>
                 </div>
               </div>

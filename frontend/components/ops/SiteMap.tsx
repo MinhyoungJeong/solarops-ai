@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import type { SafetyOptimizeAsset } from "@/lib/types";
+import type { WorklistItem } from "@/lib/types";
 import {
   CIRCUIT_PLACEMENTS,
   displayAssetId,
@@ -10,9 +10,10 @@ import {
   type SiteId,
 } from "@/lib/site-layout";
 import { getPlant } from "@/lib/plant-geometry";
+import { useI18n } from "@/lib/i18n";
 import { cpLabel, gradeLabel } from "@/lib/ops-labels";
 import { WeatherPanel } from "@/components/ops/WeatherPanel";
-import { useSiteWeather } from "@/components/ops/useSiteWeather";
+import type { SiteWeather } from "@/components/ops/useSiteWeather";
 
 const PlantCanvas = dynamic(
   () => import("@/components/ops/PlantCanvas").then((mod) => mod.PlantCanvas),
@@ -30,27 +31,35 @@ export function SiteMap({
   focusNonce,
   onFilter,
   onSelect,
+  weather,
+  activePanelId = null,
+  inspectionMode = null,
+  motionPaused = false,
 }: {
   siteId: SiteId;
-  assets: SafetyOptimizeAsset[];
+  assets: WorklistItem[];
   selectedId: string | null;
   filter: GradeFilter;
   focusNonce: number;
   onFilter: (filter: GradeFilter) => void;
   onSelect: (scenarioId: string) => void;
+  weather: SiteWeather;
+  activePanelId?: string | null;
+  inspectionMode?: "accepted" | "panel" | "recording" | null;
+  motionPaused?: boolean;
 }) {
+  const { t } = useI18n();
   const plant = getPlant(siteId);
   const byScenario = new Map(assets.map((asset) => [asset.scenario_id, asset]));
   const circuits = CIRCUIT_PLACEMENTS[siteId]
     .map((item) => byScenario.get(item.scenarioId))
     .filter(
-      (asset): asset is SafetyOptimizeAsset =>
+      (asset): asset is WorklistItem =>
         asset != null && asset.safety_grade === "A",
     );
   const [resetNonce, setResetNonce] = useState(0);
   const [zoomNonce, setZoomNonce] = useState(0);
   const [zoomIn, setZoomIn] = useState(true);
-  const weather = useSiteWeather(siteId);
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-[#030712]">
@@ -68,14 +77,17 @@ export function SiteMap({
         sun={weather.solar.sun}
         moon={weather.moon}
         onSelect={onSelect}
+        activePanelId={activePanelId}
+        inspectionMode={inspectionMode}
+        motionPaused={motionPaused}
       />
 
       <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="pointer-events-auto space-y-1.5">
             <div className="rounded-md bg-ink/80 px-3 py-2 text-[13px] text-white">
-              <p className="font-medium">Simulated site</p>
-              <p className="mt-0.5 text-white/70">3D simulation · no GPS · inspection zones are virtual</p>
+              <p className="font-medium">{t("map.simulated")}</p>
+              <p className="mt-0.5 text-white/70">{t("map.virtualNote")}</p>
             </div>
             <div className="flex flex-wrap gap-1">
               {(["all", "A", "B", "C", "review"] as GradeFilter[]).map((id) => (
@@ -87,7 +99,7 @@ export function SiteMap({
                     filter === id ? "bg-white text-ink" : "bg-ink/55 text-white"
                   }`}
                 >
-                  {id === "all" ? "All" : id === "review" ? "Review" : gradeLabel(id)}
+                  {id === "all" ? t("queue.all") : id === "review" ? t("grade.review") : gradeLabel(id, t)}
                 </button>
               ))}
             </div>
@@ -108,7 +120,7 @@ export function SiteMap({
             <button
               type="button"
               className="h-8 w-8 rounded-md bg-white/90 text-lg text-ink"
-              aria-label="Zoom in"
+              aria-label={t("map.zoomIn")}
               onClick={() => {
                 setZoomIn(true);
                 setZoomNonce((value) => value + 1);
@@ -119,7 +131,7 @@ export function SiteMap({
             <button
               type="button"
               className="h-8 w-8 rounded-md bg-white/90 text-lg text-ink"
-              aria-label="Zoom out"
+              aria-label={t("map.zoomOut")}
               onClick={() => {
                 setZoomIn(false);
                 setZoomNonce((value) => value + 1);
@@ -132,7 +144,7 @@ export function SiteMap({
               className="h-8 rounded-md bg-white/90 px-2.5 text-sm text-ink"
               onClick={() => setResetNonce((value) => value + 1)}
             >
-              Fit
+              {t("map.fit")}
             </button>
             </div>
           </div>
@@ -141,9 +153,9 @@ export function SiteMap({
         <div className="flex flex-wrap items-end justify-between gap-2">
           {circuits.length > 0 ? (
             <div className="pointer-events-auto rounded-md bg-red-700/90 p-2.5 text-white">
-              <p className="text-[13px] font-medium">A · Circuit risk on this site</p>
+              <p className="text-[13px] font-medium">{t("map.circuitTitle")}</p>
               <p className="mb-1.5 mt-0.5 text-[12px] text-white/80">
-                Location unknown · red range is a virtual guide, not a panel fault
+                {t("map.circuitBody")}
               </p>
               <div className="flex flex-wrap gap-1">
                 {circuits.map((asset) => (
@@ -166,10 +178,10 @@ export function SiteMap({
             <span />
           )}
           <ul className="pointer-events-none flex flex-wrap gap-x-3 rounded-md bg-ink/70 px-3 py-1.5 text-[13px] text-white/90">
-            <li>A Circuit range</li>
-            <li>B Inspect</li>
-            <li>C Routine</li>
-            <li>? Review</li>
+            <li>{t("map.legendA")}</li>
+            <li>{t("map.legendB")}</li>
+            <li>{t("map.legendC")}</li>
+            <li>{t("map.legendReview")}</li>
           </ul>
         </div>
       </div>
@@ -180,7 +192,7 @@ export function SiteMap({
           if (!cell.scenarioId) return null;
           return (
             <button key={cell.layoutId} type="button" onClick={() => onSelect(cell.scenarioId!)}>
-              {cell.layoutId} · {gradeLabel(asset?.safety_grade ?? null)} · {cpLabel(asset?.cp_status ?? null)}
+              {t("map.hover", { id: cell.layoutId, grade: gradeLabel(asset?.safety_grade ?? null, t), cp: cpLabel(asset?.cp_status ?? null, t) })}
             </button>
           );
         })}

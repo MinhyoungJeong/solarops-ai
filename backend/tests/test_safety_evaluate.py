@@ -62,13 +62,15 @@ def _thermal_only_hotspot() -> AssetSnapshot:
 
 
 class ScenarioGradeTests(unittest.TestCase):
-    def test_catalog_has_eight_unique_ids(self) -> None:
+    def test_catalog_keeps_original_eight_first(self) -> None:
         ids = list_scenario_ids()
-        self.assertEqual(ids, ("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"))
-        self.assertEqual(len(set(ids)), 8)
+        self.assertEqual(ids[:8], ("S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"))
+        self.assertEqual(len(ids), len(set(ids)))
 
     def test_expected_grades_from_design_table(self) -> None:
-        computed = {sid: evaluate_scenario(sid).safety_grade for sid in list_scenario_ids()}
+        computed = {
+            sid: evaluate_scenario(sid).safety_grade for sid in EXPECTED_GRADE
+        }
         self.assertEqual(computed, EXPECTED_GRADE)
 
     def test_scenario_inputs_do_not_store_grades(self) -> None:

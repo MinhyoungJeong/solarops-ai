@@ -1,23 +1,28 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useI18n } from "@/lib/i18n";
+import type { Lang } from "@/lib/i18n-dict";
 import { Logo } from "./Logo";
 
 type SiteHeaderProps = {
   variant?: "marketing" | "app";
 };
 
-const marketingLinks = [
-  { href: "/dashboard", label: "Detection" },
-  { href: "/dashboard", label: "Simulation" },
-  { href: "/dashboard/agent", label: "Agent" },
-];
-
-const appLinks = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/dashboard/agent", label: "Agent" },
-];
-
 export function SiteHeader({ variant = "marketing" }: SiteHeaderProps) {
-  const links = variant === "app" ? appLinks : marketingLinks;
+  const { t } = useI18n();
+  const links =
+    variant === "app"
+      ? [
+          { href: "/dashboard", label: t("nav.dashboard") },
+          { href: "/dashboard/agent", label: t("nav.agent") },
+        ]
+      : [
+          { href: "/dashboard", label: t("nav.detection") },
+          { href: "/dashboard", label: t("nav.simulation") },
+          { href: "/dashboard/agent", label: t("nav.agent") },
+        ];
 
   return (
     <header className="sticky top-0 z-30 shrink-0 bg-charcoal text-white">
@@ -35,13 +40,14 @@ export function SiteHeader({ variant = "marketing" }: SiteHeaderProps) {
           ))}
         </nav>
         <div className="flex items-center gap-3 sm:gap-4">
+          <LanguageButton />
           {variant === "marketing" ? (
             <>
               <Link
                 href="/login"
                 className="inline-flex items-center gap-2 rounded-full bg-amber px-5 py-2.5 text-base font-medium text-white"
               >
-                Get started
+                {t("nav.getStarted")}
                 <span className="grid h-7 w-7 place-items-center rounded-full bg-white/15 text-sm">
                   →
                 </span>
@@ -50,20 +56,20 @@ export function SiteHeader({ variant = "marketing" }: SiteHeaderProps) {
                 href="/login"
                 className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-base font-medium text-ink"
               >
-                Login
+                {t("nav.login")}
                 <span className="text-sm">→</span>
               </Link>
             </>
           ) : (
             <>
               <span className="hidden text-sm tracking-wide text-white/55 sm:inline">
-                Operator
+                {t("nav.operator")}
               </span>
               <Link
                 href="/login"
                 className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-base font-medium text-ink"
               >
-                Login
+                {t("nav.login")}
                 <span className="text-sm">→</span>
               </Link>
             </>
@@ -71,5 +77,62 @@ export function SiteHeader({ variant = "marketing" }: SiteHeaderProps) {
         </div>
       </div>
     </header>
+  );
+}
+
+function LanguageButton() {
+  const { lang, setLang, t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function close(event: MouseEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  function choose(next: Lang) {
+    setLang(next);
+    setOpen(false);
+  }
+
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        aria-label={t("nav.language")}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm tracking-wide text-white/80 transition-colors hover:text-white"
+      >
+        <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M3 12h18M4.8 8h14.4M4.8 16h14.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
+        {lang === "ko" ? "KO" : "EN"}
+      </button>
+      {open ? (
+        <ul role="listbox" className="absolute right-0 z-40 mt-2 w-44 overflow-hidden rounded-xl bg-white py-1 text-sm text-ink shadow-lg">
+          {(["en", "ko"] as const).map((item) => (
+            <li key={item}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={lang === item}
+                onClick={() => choose(item)}
+                className={`block w-full px-3 py-2 text-left hover:bg-black/[0.04] ${lang === item ? "font-medium" : ""}`}
+              >
+                {item === "en" ? t("nav.lang.en") : t("nav.lang.ko")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { T } from "@/components/T";
 import { formatConfidence } from "@/lib/format";
 import type { Panel } from "@/lib/types";
 import { DisplayModeBadge } from "./DisplayModeBadge";
@@ -10,16 +11,16 @@ export function PanelTable({ panels }: { panels: Panel[] }) {
       <table className="min-w-full text-left text-sm">
         <thead className="border-b border-black/[0.06] text-xs uppercase tracking-[0.14em] text-muted">
           <tr>
-            <th className="px-5 py-4 font-medium">Panel</th>
-            <th className="px-5 py-4 font-medium">Status</th>
+            <th className="px-5 py-4 font-medium"><T k="table.panel" /></th>
+            <th className="px-5 py-4 font-medium"><T k="table.status" /></th>
             <th className="hidden px-5 py-4 font-medium md:table-cell">
-              Top-1
+              <T k="table.top1" />
             </th>
             <th className="hidden px-5 py-4 font-medium lg:table-cell">
-              표시 모드
+              <T k="table.mode" />
             </th>
             <th className="hidden px-5 py-4 font-medium sm:table-cell">
-              Confidence
+              <T k="table.confidence" />
             </th>
             <th className="px-5 py-4 font-medium" />
           </tr>

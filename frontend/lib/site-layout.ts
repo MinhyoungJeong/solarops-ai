@@ -3,7 +3,9 @@
  * Layout IDs (SIM-A-R08-M12) are not gallery panel IDs (PV-1471).
  */
 
-export type SiteId = "daejeon-a" | "daejeon-b" | "daejeon-c";
+import demoSites from "./demo-sites.json";
+
+export type SiteId = "daejeon-a" | "daejeon-b" | "daejeon-c" | "priority-demo";
 export type ArrayId = "A" | "B" | "C";
 export type GradeFilter = "all" | "A" | "B" | "C" | "review";
 
@@ -35,50 +37,108 @@ export const SITE_GEO: Record<
   "daejeon-a": { ...DAEJEON_REF, simulated: true, regionLabel: "Daejeon (regional)" },
   "daejeon-b": { ...DAEJEON_REF, simulated: true, regionLabel: "Daejeon (regional)" },
   "daejeon-c": { ...DAEJEON_REF, simulated: true, regionLabel: "Daejeon (regional)" },
+  "priority-demo": { ...DAEJEON_REF, simulated: true, regionLabel: "Daejeon (regional)" },
 };
 
 export const DEMO_SITES: DemoSite[] = [
   {
     id: "daejeon-a",
     name: "Daejeon Site A",
-    note: "Simulated site. Not a real Daejeon industrial-park plant.",
+    note: "Safety Management. Simulated site, not a measured plant.",
   },
   {
     id: "daejeon-b",
     name: "Daejeon Site B",
-    note: "가상 시뮬레이션 부지. 실제 설치 위치가 검증되지 않았습니다.",
+    note: "AI Diagnosis. Simulated site. Thermal images are linked for demonstration.",
   },
   {
     id: "daejeon-c",
     name: "Daejeon Site C",
-    note: "Simulated site. Not linked to field GPS.",
+    note: "Inspection Prioritization. Simulated site, not linked to field GPS.",
+  },
+  {
+    id: "priority-demo",
+    name: "Priority Demo",
+    note: "Integrated view of the same Site A, B, and C demonstration assets.",
   },
 ];
 
-/** Each scenario appears in exactly one demo site. */
-export const SITE_SCENARIOS: Record<SiteId, string[]> = {
-  "daejeon-a": ["S1", "S3", "S8"],
-  "daejeon-b": ["S4", "S5", "S7"],
-  "daejeon-c": ["S2", "S6"],
-};
+/** Priority Demo repeats the thematic scenario ids. Each id appears once per site. */
+export const SITE_SCENARIOS: Record<SiteId, string[]> = demoSites;
 
 /** Panel scenarios only. Circuits stay off the module grid. */
 export const PANEL_LAYOUT_BINDS: Record<SiteId, PanelLayoutBind[]> = {
   "daejeon-a": [
-    { scenarioId: "S3", array: "A", row: 8, col: 12 },
-    { scenarioId: "S8", array: "B", row: 4, col: 22 },
+    { scenarioId: "S3", array: "A", row: 8, col: 8 },
+    { scenarioId: "S4", array: "A", row: 8, col: 14 },
+    { scenarioId: "S5", array: "B", row: 6, col: 8 },
   ],
   "daejeon-b": [
-    { scenarioId: "S4", array: "A", row: 6, col: 9 },
-    { scenarioId: "S5", array: "C", row: 11, col: 16 },
+    { scenarioId: "D-CM", array: "A", row: 2, col: 4 },
+    { scenarioId: "D-VG", array: "A", row: 2, col: 10 },
+    { scenarioId: "B-817", array: "A", row: 5, col: 4 },
+    { scenarioId: "B-2081", array: "A", row: 5, col: 10 },
+    { scenarioId: "B-4662", array: "A", row: 5, col: 16 },
+    { scenarioId: "B-3958", array: "A", row: 8, col: 4 },
+    { scenarioId: "S6", array: "A", row: 8, col: 10 },
+    { scenarioId: "B-6225", array: "A", row: 8, col: 16 },
+    { scenarioId: "B-951", array: "A", row: 11, col: 6 },
+    { scenarioId: "B-945", array: "A", row: 11, col: 12 },
+    { scenarioId: "B-4886", array: "A", row: 14, col: 4 },
+    { scenarioId: "B-3757", array: "A", row: 14, col: 10 },
+    { scenarioId: "B-3773", array: "A", row: 14, col: 16 },
   ],
-  "daejeon-c": [{ scenarioId: "S6", array: "B", row: 14, col: 7 }],
+  "daejeon-c": [
+    { scenarioId: "C-SOIL-OC", array: "A", row: 3, col: 4 },
+    { scenarioId: "C-NA-OC", array: "A", row: 3, col: 10 },
+    { scenarioId: "D-CR", array: "A", row: 6, col: 4 },
+    { scenarioId: "D-OFF", array: "A", row: 6, col: 10 },
+    { scenarioId: "D-HS", array: "A", row: 9, col: 4 },
+    { scenarioId: "D-SH", array: "A", row: 9, col: 10 },
+  ],
+  "priority-demo": [
+    { scenarioId: "S3", array: "A", row: 3, col: 4 },
+    { scenarioId: "S4", array: "A", row: 3, col: 10 },
+    { scenarioId: "S5", array: "A", row: 3, col: 16 },
+    { scenarioId: "D-CM", array: "A", row: 7, col: 4 },
+    { scenarioId: "D-VG", array: "A", row: 7, col: 10 },
+    { scenarioId: "B-817", array: "A", row: 7, col: 16 },
+    { scenarioId: "B-2081", array: "A", row: 11, col: 4 },
+    { scenarioId: "B-4662", array: "A", row: 11, col: 10 },
+    { scenarioId: "B-3958", array: "A", row: 11, col: 16 },
+    { scenarioId: "S6", array: "B", row: 4, col: 4 },
+    { scenarioId: "B-6225", array: "B", row: 4, col: 12 },
+    { scenarioId: "B-951", array: "B", row: 4, col: 20 },
+    { scenarioId: "B-945", array: "B", row: 8, col: 4 },
+    { scenarioId: "C-SOIL-OC", array: "B", row: 8, col: 12 },
+    { scenarioId: "C-NA-OC", array: "B", row: 8, col: 20 },
+    { scenarioId: "D-CR", array: "C", row: 4, col: 4 },
+    { scenarioId: "D-OFF", array: "C", row: 4, col: 12 },
+    { scenarioId: "D-HS", array: "C", row: 8, col: 4 },
+    { scenarioId: "D-SH", array: "C", row: 8, col: 12 },
+    { scenarioId: "B-4886", array: "C", row: 12, col: 4 },
+    { scenarioId: "B-3757", array: "C", row: 12, col: 12 },
+    { scenarioId: "B-3773", array: "C", row: 12, col: 20 },
+  ],
 };
 
 export const CIRCUIT_PLACEMENTS: Record<SiteId, CircuitPlacement[]> = {
-  "daejeon-a": [{ scenarioId: "S1", locationKnown: false }],
-  "daejeon-b": [{ scenarioId: "S7", locationKnown: false }],
-  "daejeon-c": [{ scenarioId: "S2", locationKnown: false }],
+  "daejeon-a": [
+    { scenarioId: "S1", locationKnown: false },
+    { scenarioId: "A-ARC-150N", locationKnown: false },
+    { scenarioId: "S7", locationKnown: false },
+    { scenarioId: "S2", locationKnown: false },
+    { scenarioId: "A-ARC-NEG", locationKnown: false },
+  ],
+  "daejeon-b": [],
+  "daejeon-c": [],
+  "priority-demo": [
+    { scenarioId: "S1", locationKnown: false },
+    { scenarioId: "A-ARC-150N", locationKnown: false },
+    { scenarioId: "S7", locationKnown: false },
+    { scenarioId: "S2", locationKnown: false },
+    { scenarioId: "A-ARC-NEG", locationKnown: false },
+  ],
 };
 
 /**

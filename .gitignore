@@ -33,6 +33,9 @@ backend/app/models/*.onnx
 # Datasets (download separately)
 data/*
 !data/.gitkeep
+backend/data/field_confirmations.json
+backend/data/work_status.json
+backend/data/_test_*.json
 
 # OS / editor
 .DS_Store

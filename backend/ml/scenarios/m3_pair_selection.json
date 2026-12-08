@@ -1,0 +1,116 @@
+{
+  "model_checkpoint": "E0_best.pt",
+  "checkpoint_sha256": "7c15b3861b75842a91de43e6100fc6ebf7cffaad49a78980e45093e008e5c087",
+  "temperature": 1.3897867437354354,
+  "qhat": 0.7617816191778459,
+  "alpha": 0.1,
+  "split_fingerprint": {
+    "train": "c2ab7fc7cd55",
+    "val": "cc595a36edc5",
+    "test": "7b7acfcd9c3e"
+  },
+  "split_ratio": "70/15/15 stratified, random_state=42",
+  "validation_count": 2996,
+  "validation_size2_count": 492,
+  "top5": [
+    {
+      "pair": "Cell | Cell-Multi",
+      "count": 82,
+      "ratio": 0.16666666666666666,
+      "cumulative_ratio": 0.16666666666666666
+    },
+    {
+      "pair": "No-Anomaly | Offline-Module",
+      "count": 82,
+      "ratio": 0.16666666666666666,
+      "cumulative_ratio": 0.3333333333333333
+    },
+    {
+      "pair": "Cell | Vegetation",
+      "count": 70,
+      "ratio": 0.14227642276422764,
+      "cumulative_ratio": 0.47560975609756095
+    },
+    {
+      "pair": "Cell-Multi | Cracking",
+      "count": 47,
+      "ratio": 0.09552845528455285,
+      "cumulative_ratio": 0.5711382113821138
+    },
+    {
+      "pair": "Cell-Multi | Vegetation",
+      "count": 38,
+      "ratio": 0.07723577235772358,
+      "cumulative_ratio": 0.6483739837398373
+    }
+  ],
+  "top5_tie_note": "Pairs are ordered by count, then by pair name. The next pair is No-Anomaly | Shadowing with 30.",
+  "test_coverage": [
+    {
+      "pair": "Cell | Cell-Multi",
+      "test_predicted_set_count": 79,
+      "test_truth_in_set": 71,
+      "test_set_coverage": 0.8987341772151899,
+      "test_label_in_pair_count": 475,
+      "test_rule_fired_count": 71,
+      "example_ids": [
+        "3566",
+        "3591",
+        "3626"
+      ]
+    },
+    {
+      "pair": "No-Anomaly | Offline-Module",
+      "test_predicted_set_count": 55,
+      "test_truth_in_set": 54,
+      "test_set_coverage": 0.9818181818181818,
+      "test_label_in_pair_count": 1623,
+      "test_rule_fired_count": 54,
+      "example_ids": [
+        "131",
+        "149",
+        "175"
+      ]
+    },
+    {
+      "pair": "Cell | Vegetation",
+      "test_predicted_set_count": 63,
+      "test_truth_in_set": 61,
+      "test_set_coverage": 0.9682539682539683,
+      "test_label_in_pair_count": 527,
+      "test_rule_fired_count": 61,
+      "example_ids": [
+        "4886",
+        "4926",
+        "5008"
+      ]
+    },
+    {
+      "pair": "Cell-Multi | Cracking",
+      "test_predicted_set_count": 48,
+      "test_truth_in_set": 42,
+      "test_set_coverage": 0.875,
+      "test_label_in_pair_count": 333,
+      "test_rule_fired_count": 42,
+      "example_ids": [
+        "3757",
+        "3808",
+        "3837"
+      ]
+    },
+    {
+      "pair": "Cell-Multi | Vegetation",
+      "test_predicted_set_count": 35,
+      "test_truth_in_set": 29,
+      "test_set_coverage": 0.8285714285714286,
+      "test_label_in_pair_count": 438,
+      "test_rule_fired_count": 29,
+      "example_ids": [
+        "3773",
+        "3779",
+        "3961"
+      ]
+    }
+  ],
+  "test_coverage_definition": "test_set_coverage is the fraction of TEST images whose predicted set is exactly that pair and whose true label is inside the set. test_rule_fired_count is supplementary and was not used to choose pairs."
+}

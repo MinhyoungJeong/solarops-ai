@@ -1,28 +1,39 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { queryAgent } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import { translate } from "@/lib/i18n-dict";
 import { SimulatedBadge } from "./SimulatedBadge";
 
 type ChatMessage = {
   role: "user" | "agent";
   text: string;
+  kind?: "starter" | "error";
   recommendedPanels?: string[];
   toolsCalled?: string[];
 };
 
 const starter: ChatMessage = {
   role: "agent",
-  text: "Ask for a maintenance priority, a 180-minute window, or a panel-level recommendation. Detection labels come from SolarOpsPredictor; recovery kW is a literature simulation.",
+  kind: "starter",
+  text: "",
 };
 
 export function AgentChat() {
-  const [question, setQuestion] = useState(
-    "I have 3 hours today. Where should I start?",
-  );
+  const { t, lang } = useI18n();
+  const [question, setQuestion] = useState(translate("en", "agent.p2"));
   const [messages, setMessages] = useState<ChatMessage[]>([starter]);
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    setQuestion((current) => {
+      const prompts = ["agent.p1", "agent.p2", "agent.p3"];
+      const match = prompts.find((key) => current === translate("en", key) || current === translate("ko", key));
+      return match ? translate(lang, match) : current;
+    });
+  }, [lang]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,7 +60,8 @@ export function AgentChat() {
         ...current,
         {
           role: "agent",
-          text: "Could not reach POST /api/agent/query. Confirm the FastAPI server is running.",
+          kind: "error",
+          text: "",
         },
       ]);
     } finally {
@@ -63,9 +75,9 @@ export function AgentChat() {
         <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-4">
           <div>
             <p className="text-xs uppercase tracking-[0.16em] text-muted">
-              Agent
+              {t("agent.kicker")}
             </p>
-            <h1 className="mt-1 text-xl text-ink">Maintenance copilot</h1>
+            <h1 className="mt-1 text-xl text-ink">{t("agent.title")}</h1>
           </div>
           <SimulatedBadge />
         </div>
@@ -79,7 +91,7 @@ export function AgentChat() {
                   : "bg-card text-ink"
               }`}
             >
-              <p>{message.text}</p>
+              <p>{message.kind === "starter" ? t("agent.starter") : message.kind === "error" ? t("agent.error") : message.text}</p>
               {message.recommendedPanels?.length ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {message.recommendedPanels.map((panelId) => (
@@ -96,7 +108,7 @@ export function AgentChat() {
             </article>
           ))}
           {pending ? (
-            <p className="text-sm text-muted">Reviewing the mock fleet…</p>
+            <p className="text-sm text-muted">{t("agent.pending")}</p>
           ) : null}
         </div>
         <form
@@ -107,14 +119,14 @@ export function AgentChat() {
             <input
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
-              placeholder="Which panels should we repair first?"
+              placeholder={t("agent.placeholder")}
               className="flex-1 rounded-full border border-black/[0.08] px-4 py-3 text-sm outline-none ring-amber/30 focus:ring-2"
             />
             <button
               type="submit"
               className="rounded-full bg-amber px-5 py-3 text-sm font-medium text-white"
             >
-              Send
+              {t("agent.send")}
             </button>
           </div>
         </form>
@@ -122,7 +134,7 @@ export function AgentChat() {
       <aside className="space-y-4">
         <div className="rounded-card border border-black/[0.06] bg-white p-5">
           <p className="text-xs uppercase tracking-[0.16em] text-muted">
-            Tools called
+            {t("agent.tools")}
           </p>
           <ul className="mt-4 space-y-2 text-sm text-ink">
             {(messages.at(-1)?.toolsCalled ?? ["get_panels"]).map((tool) => (
@@ -134,21 +146,17 @@ export function AgentChat() {
         </div>
         <div className="rounded-card border border-black/[0.06] bg-white p-5">
           <p className="text-xs uppercase tracking-[0.16em] text-muted">
-            Suggested prompts
+            {t("agent.prompts")}
           </p>
           <div className="mt-4 space-y-2">
-            {[
-              "Which panels need maintenance first?",
-              "I have 3 hours today. Where should I start?",
-              "Unknown anomalies only",
-            ].map((prompt) => (
+            {(["agent.p1", "agent.p2", "agent.p3"] as const).map((prompt) => (
               <button
                 key={prompt}
                 type="button"
-                onClick={() => setQuestion(prompt)}
+                onClick={() => setQuestion(t(prompt))}
                 className="block w-full rounded-xl border border-black/[0.06] px-3 py-2 text-left text-sm text-ink"
               >
-                {prompt}
+                {t(prompt)}
               </button>
             ))}
           </div>

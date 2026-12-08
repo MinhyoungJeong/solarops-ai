@@ -80,25 +80,34 @@ class SafetyApiTests(unittest.TestCase):
         response = self.client.get("/api/safety/scenarios/S99")
         self.assertEqual(response.status_code, 404)
 
-    def test_worklist_splits_abc_and_needs_review(self) -> None:
+    def test_worklist_uses_exclusive_queues(self) -> None:
         response = self.client.post(
             "/api/safety/worklist",
             json={"scenario_ids": ["S1", "S5", "S6", "S8"]},
         )
         self.assertEqual(response.status_code, 200)
         body = response.json()
-        ranked_ids = [item["scenario_id"] for item in body["ranked"]]
-        review_ids = [item["scenario_id"] for item in body["needs_review"]]
-        self.assertEqual(ranked_ids, ["S1", "S8", "S5"])
-        self.assertEqual(review_ids, ["S6"])
-        self.assertEqual(body["ranked"][0]["assessment"]["safety_grade"], "A")
-        self.assertEqual(body["ranked"][1]["assessment"]["safety_grade"], "B")
-        self.assertEqual(body["ranked"][2]["assessment"]["safety_grade"], "C")
-        self.assertIsNone(body["needs_review"][0]["assessment"]["safety_grade"])
+        self.assertEqual([item["scenario_id"] for item in body["urgent"]], ["S1"])
+        self.assertEqual([item["scenario_id"] for item in body["inspection"]], ["S8"])
+        self.assertEqual([item["scenario_id"] for item in body["review"]], ["S6", "S5"])
+        self.assertEqual(body["excluded"], [])
+        self.assertEqual(body["summary"], {
+            "total": 4,
+            "urgent": 1,
+            "inspection": 1,
+            "review": 2,
+            "excluded": 0,
+        })
+        self.assertIsNone(body["urgent"][0]["rank"])
+        self.assertEqual(body["inspection"][0]["rank"], 1)
+        self.assertEqual(body["inspection"][0]["inspection_priority"], "N/A")
         self.assertFalse(body["sampled"])
-        for item in body["ranked"] + body["needs_review"]:
-            self.assertIn("provenance", item["input"])
-            self.assertIsNone(item["assessment"]["performance"]["power_loss_ratio"])
+        self.assertNotIn("ranked", body)
+        self.assertNotIn("needs_review", body)
+        for queue in ("urgent", "inspection", "review", "excluded"):
+            for item in body[queue]:
+                self.assertIn("provenance", item["input"])
+                self.assertIsNone(item["assessment"]["performance"]["power_loss_ratio"])
 
     def test_worklist_random_sample_uses_seed(self) -> None:
         first = self.client.post(
@@ -114,7 +123,24 @@ class SafetyApiTests(unittest.TestCase):
         self.assertEqual(first.json()["scenario_ids"], sample_scenario_ids(3, seed=21))
         self.assertTrue(first.json()["sampled"])
         self.assertEqual(first.json()["seed"], 21)
-        self.assertEqual(len(first.json()["ranked"]) + len(first.json()["needs_review"]), 3)
+        body = first.json()
+        placed = (
+            len(body["urgent"])
+            + len(body["inspection"])
+            + len(body["review"])
+            + len(body["excluded"])
+        )
+        self.assertEqual(placed, 3)
+
+    def test_optimize_routes_are_removed(self) -> None:
+        client = TestClient(app)
+        safety = client.post(
+            "/api/safety/optimize",
+            json={"scenario_ids": ["S1"], "available_minutes": 180},
+        )
+        demo = client.post("/api/optimize", json={"available_minutes": 180})
+        self.assertEqual(safety.status_code, 404)
+        self.assertEqual(demo.status_code, 404)
 
     def test_worklist_rejects_both_or_neither(self) -> None:
         neither = self.client.post("/api/safety/worklist", json={})
@@ -131,64 +157,6 @@ class SafetyApiTests(unittest.TestCase):
             json={"scenario_ids": ["S1", "nope"]},
         )
         self.assertEqual(response.status_code, 404)
-
-
-class SafetyOptimizeApiTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.client = TestClient(app)
-
-    def test_safety_inspection_optimize_endpoint(self) -> None:
-        response = self.client.post(
-            "/api/safety/optimize",
-            json={
-                "scenario_ids": ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"],
-                "available_minutes": 180,
-                "optimization_mode": "safety_inspection",
-            },
-        )
-        self.assertEqual(response.status_code, 200)
-        body = response.json()
-        self.assertEqual(body["optimization_mode"], "safety_inspection")
-        self.assertEqual(set(row["scenario_id"] for row in body["selected_assets"]), {"S3", "S8"})
-        self.assertEqual({row["scenario_id"] for row in body["urgent_review"]}, {"S1", "S7"})
-        self.assertEqual([row["scenario_id"] for row in body["needs_review"]], ["S6"])
-        self.assertLessEqual(body["total_assumed_repair_minutes"], 180)
-        self.assertEqual(body["total_assumed_inspection_minutes"], 60)
-        self.assertEqual(body["selected_count_by_safety_grade"]["B"], 2)
-        self.assertEqual({row["scenario_id"] for row in body["diagnostic_review"]}, {"S4", "S5", "S6"})
-        self.assertEqual(body["provenance"]["repair_minutes"], "assumed")
-        self.assertNotIn("impact", body["provenance"])
-        self.assertNotIn("total_simulated_impact_kwdc", body)
-        self.assertNotIn("raptor", json.dumps(body).lower())
-        self.assertNotIn("kwdc", json.dumps(body).lower())
-        self.assertIn("assumptions", body)
-        for row in body["selected_assets"]:
-            self.assertEqual(row["repair_minutes_provenance"], "assumed")
-            self.assertNotIn("simulated_impact", row)
-        detail = self.client.get("/api/safety/scenarios/S3").json()
-        self.assertNotIn("simulated_impact", detail)
-        self.assertIsNone(detail["assessment"]["performance"]["power_loss_ratio"])
-        s8 = self.client.get("/api/safety/scenarios/S8").json()
-        self.assertEqual(s8["assessment"]["safety_grade"], "B")
-        self.assertNotIn("simulated_impact", s8)
-
-    def test_optimize_rejects_both_or_neither(self) -> None:
-        neither = self.client.post(
-            "/api/safety/optimize",
-            json={"available_minutes": 30, "optimization_mode": "safety_inspection"},
-        )
-        both = self.client.post(
-            "/api/safety/optimize",
-            json={
-                "scenario_ids": ["S3"],
-                "sample_size": 1,
-                "seed": 1,
-                "available_minutes": 30,
-                "optimization_mode": "safety_inspection",
-            },
-        )
-        self.assertEqual(neither.status_code, 400)
-        self.assertEqual(both.status_code, 400)
 
 
 class PanelsRegressionTests(unittest.TestCase):
@@ -215,20 +183,6 @@ class PanelsRegressionTests(unittest.TestCase):
         self.assertEqual(body["id"], "PV-1471")
         self.assertEqual(body["display"], "single")
         self.assertNotIn("safety_grade", body)
-
-
-class OptimizeRegressionTests(unittest.TestCase):
-    @patch("app.mock_data.infer_image", return_value=FAKE_DETECTION)
-    def test_demo_optimize_contract_unchanged(self, _mock) -> None:
-        client = TestClient(app)
-        response = client.post("/api/optimize", json={"available_minutes": 180})
-        self.assertEqual(response.status_code, 200)
-        body = response.json()
-        self.assertIn("selected_panels", body)
-        self.assertIn("total_recovery_kw", body)
-        self.assertTrue(body["energy_is_simulated"])
-        self.assertNotIn("simulated_impact", body)
-        self.assertNotIn("urgent_review", body)
 
 
 if __name__ == "__main__":

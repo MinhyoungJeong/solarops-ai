@@ -1,81 +1,10 @@
-"""Fleet catalog: real thermal images + literature-based energy simulation."""
+"""Fleet catalog: real thermal images. Energy simulation is not part of this API."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from app.services.inference import GALLERY_DIR, infer_image
-
-# Literature-style loss assumptions used only by the knapsack demo.
-# These are not CNN/AE outputs.
-SIM_BY_CLASS: dict[str, dict[str, Any]] = {
-    "Hot-Spot": {
-        "expected_kw": 4.1,
-        "expected_recovery_kw": 1.2,
-        "repair_minutes": 90,
-        "priority": "critical",
-    },
-    "Cracking": {
-        "expected_kw": 4.1,
-        "expected_recovery_kw": 0.9,
-        "repair_minutes": 120,
-        "priority": "medium",
-    },
-    "Shadowing": {
-        "expected_kw": 4.0,
-        "expected_recovery_kw": 0.5,
-        "repair_minutes": 15,
-        "priority": "medium",
-    },
-    "Soiling": {
-        "expected_kw": 4.0,
-        "expected_recovery_kw": 0.3,
-        "repair_minutes": 20,
-        "priority": "low",
-    },
-    "Cell": {
-        "expected_kw": 4.0,
-        "expected_recovery_kw": 0.15,
-        "repair_minutes": 30,
-        "priority": "low",
-    },
-    "Cell-Multi": {
-        "expected_kw": 4.0,
-        "expected_recovery_kw": 0.15,
-        "repair_minutes": 30,
-        "priority": "low",
-    },
-    "Diode": {
-        "expected_kw": 4.1,
-        "expected_recovery_kw": 0.15,
-        "repair_minutes": 30,
-        "priority": "medium",
-    },
-    "Diode-Multi": {
-        "expected_kw": 4.1,
-        "expected_recovery_kw": 0.15,
-        "repair_minutes": 30,
-        "priority": "medium",
-    },
-    "Hot-Spot-Multi": {
-        "expected_kw": 4.1,
-        "expected_recovery_kw": 0.15,
-        "repair_minutes": 30,
-        "priority": "medium",
-    },
-    "Offline-Module": {
-        "expected_kw": 4.1,
-        "expected_recovery_kw": 0.15,
-        "repair_minutes": 30,
-        "priority": "medium",
-    },
-    "Vegetation": {
-        "expected_kw": 4.0,
-        "expected_recovery_kw": 0.15,
-        "repair_minutes": 30,
-        "priority": "low",
-    },
-}
 
 # TEST-split demo images from solarops_model/demo_manifest.csv
 PANEL_META: list[dict[str, Any]] = [
@@ -96,35 +25,6 @@ PANEL_META: list[dict[str, Any]] = [
 ]
 
 _INFERENCE_CACHE: dict[str, dict[str, Any]] = {}
-
-
-def _simulation_fields(true_label: str, unknown: bool = False) -> dict[str, Any]:
-    if unknown or true_label == "No-Anomaly":
-        expected = 4.1
-        return {
-            "expected_kw": expected,
-            "simulated_observed_kw": expected,
-            "estimated_deviation_pct": 0.0,
-            "expected_recovery_kw": 0.0,
-            "repair_minutes": 0,
-            "priority": "low" if true_label == "No-Anomaly" else "medium",
-            "energy_is_simulated": True,
-        }
-
-    sim = SIM_BY_CLASS[true_label]
-    expected = sim["expected_kw"]
-    recovery = sim["expected_recovery_kw"]
-    observed = round(expected - recovery, 4)
-    deviation = round((-recovery / expected) * 100, 1)
-    return {
-        "expected_kw": expected,
-        "simulated_observed_kw": observed,
-        "estimated_deviation_pct": deviation,
-        "expected_recovery_kw": recovery,
-        "repair_minutes": sim["repair_minutes"],
-        "priority": sim["priority"],
-        "energy_is_simulated": True,
-    }
 
 
 def _detect(meta: dict[str, Any]) -> dict[str, Any]:
@@ -170,7 +70,6 @@ def _compose(meta: dict[str, Any]) -> dict[str, Any]:
         "location": meta["location"],
         "string_id": meta["string_id"],
         "is_simulated": False,
-        **_simulation_fields(meta["true_label"]),
     }
 
 
@@ -200,104 +99,22 @@ def get_panel(panel_id: str) -> dict[str, Any] | None:
     return None
 
 
-# Only classes with a material literature-style recovery enter the knapsack.
-# That keeps the 180-minute demo on Hot-Spot + Shadowing + Soiling = 2.0 kW.
-KNAPSACK_CLASSES = {"Hot-Spot", "Cracking", "Shadowing", "Soiling"}
-
-
-def optimize_maintenance(available_minutes: int) -> dict[str, Any]:
-    candidates = []
-    for meta in PANEL_META:
-        if meta["true_label"] not in KNAPSACK_CLASSES:
-            continue
-        if _detect(meta)["display"] == "uncertain":
-            continue
-        sim = _simulation_fields(meta["true_label"], unknown=False)
-        recovery = sim["expected_recovery_kw"]
-        if recovery <= 0:
-            continue
-        candidates.append(
-            {
-                "id": meta["id"],
-                "expected_recovery_kw": recovery,
-                "repair_minutes": sim["repair_minutes"],
-            }
-        )
-
-    n = len(candidates)
-    capacity = max(available_minutes, 0)
-    dp = [[0.0] * (capacity + 1) for _ in range(n + 1)]
-
-    for i, candidate in enumerate(candidates, start=1):
-        minutes = candidate["repair_minutes"]
-        value = candidate["expected_recovery_kw"]
-        for remaining in range(capacity + 1):
-            dp[i][remaining] = dp[i - 1][remaining]
-            if minutes <= remaining:
-                dp[i][remaining] = max(
-                    dp[i][remaining],
-                    dp[i - 1][remaining - minutes] + value,
-                )
-
-    selected: list[dict[str, Any]] = []
-    remaining = capacity
-    for i in range(n, 0, -1):
-        if dp[i][remaining] != dp[i - 1][remaining]:
-            candidate = candidates[i - 1]
-            selected.append(candidate)
-            remaining -= candidate["repair_minutes"]
-
-    selected.reverse()
-    return {
-        "selected_panels": selected,
-        "total_recovery_kw": round(dp[n][capacity], 4),
-        "energy_is_simulated": True,
-    }
-
-
 def get_agent_reply(question: str) -> dict[str, Any]:
-    critical = [
-        meta["id"]
-        for meta in PANEL_META
-        if SIM_BY_CLASS.get(meta["true_label"], {}).get("priority") == "critical"
-        and _detect(meta)["display"] != "uncertain"
-    ]
     unknown = [
         meta["id"]
         for meta in PANEL_META
         if _detect(meta)["display"] == "uncertain"
     ]
-    normalized = question.lower()
-    asks_optimize = any(
-        token in normalized
-        for token in ("minute", "시간", "optimize", "우선", "3시간", "180")
-    )
-
-    if asks_optimize:
-        result = optimize_maintenance(180)
-        selected_ids = [panel["id"] for panel in result["selected_panels"]]
-        return {
-            "answer": (
-                "Simulated operational scenario: detection labels come from E0 "
-                "Swin-Tiny + conformal Top-2, but recovery kW and repair minutes "
-                "are literature assumptions. With a 180-minute window the knapsack "
-                f"selects {', '.join(selected_ids)}. Combined estimated recovery is "
-                f"{result['total_recovery_kw']} kW. Uncertain panels stay queued."
-            ),
-            "tools_called": ["get_panels", "simulate_energy", "optimize"],
-            "recommended_panels": selected_ids,
-            "is_simulated": True,
-        }
-
     return {
         "answer": (
-            "Detection is from SolarOpsPredictor (E0 Swin-Tiny + conformal). "
-            f"{', '.join(critical) or 'None'} is the highest-priority simulated "
-            f"repair (Hot-Spot). Uncertain panels queued separately: "
-            f"{', '.join(unknown) or 'None'}. Generation-impact figures are "
-            "literature-based estimates, not field meter readings."
+            "Detection labels come from SolarOpsPredictor (E0 Swin-Tiny + conformal). "
+            "Inspection order is the safety worklist: grade A is urgent and is not "
+            "given an inspection rank; grade B is listed before grade C; within a grade "
+            "the project inspection priority is High, then Medium, then Low, then N/A. "
+            "Time limits and assumed recovery kW are not used. "
+            f"Uncertain panels stay in diagnostic review: {', '.join(unknown) or 'None'}."
         ),
-        "tools_called": ["get_panels", "simulate_energy"],
-        "recommended_panels": [*critical, *unknown],
-        "is_simulated": True,
+        "tools_called": ["get_panels", "safety_worklist"],
+        "recommended_panels": unknown,
+        "is_simulated": False,
     }
