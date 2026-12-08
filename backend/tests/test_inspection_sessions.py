@@ -101,3 +101,41 @@ class InspectionSessionTests(unittest.TestCase):
         )
         self.assertEqual(listed.status_code, 200)
         self.assertEqual(listed.json()["sessions"], [])
+
+    def test_circuit_selection_keeps_order_separate_from_alarms(self) -> None:
+        created = self.client.post(
+            "/api/safety/inspection-sessions",
+            json={"site_id": "daejeon-a", "scenario_ids": ["S1", "S3", "S4", "S2"]},
+        )
+        self.assertEqual(created.status_code, 200)
+        self.assertEqual(created.json()["focus"], "all")
+        session_id = created.json()["session_id"]
+        saved = self.client.put(
+            f"/api/safety/inspection-sessions/{session_id}",
+            json={
+                "focus": "urgent",
+                "selected_ids": ["S3", "S1", "S4"],
+                "execution_order": ["S4", "S1", "S3"],
+                "plan_assignee": "현장 A",
+                "instructions": {"S1": {"request_note": "아크 확인", "extra_check": False, "manager_note": "", "assignee": ""}},
+            },
+        )
+        self.assertEqual(saved.status_code, 200)
+        body = saved.json()
+        self.assertEqual(body["selected_ids"], ["S3", "S1", "S4"])
+        self.assertEqual(body["execution_order"], ["S4", "S1", "S3"])
+        self.assertEqual(body["urgent_responses"], {})
+        self.assertEqual(body["instructions"]["S1"]["assignee"], "")
+        legacy = self.client.put(
+            f"/api/safety/inspection-sessions/{session_id}",
+            json={"focus": "inspection"},
+        )
+        self.assertEqual(legacy.status_code, 200)
+        self.assertEqual(legacy.json()["execution_order"], ["S4", "S1", "S3"])
+        rejected = self.client.put(
+            f"/api/safety/inspection-sessions/{session_id}",
+            json={"execution_order": ["S2"]},
+        )
+        self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(Path(work_status.STORE_PATH).read_text(encoding="utf-8"), self.status_before)
+        self.assertEqual(self._ranks(), self.ranks_before)

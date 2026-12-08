@@ -21,7 +21,6 @@ import {
   operatorSteps,
   showThermalDetail,
   storedModelMessage,
-  visibleLimitations,
 } from "@/lib/asset-detail-copy";
 import { formatConfidence } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -69,7 +68,6 @@ export function AssetDetail({
   const pair = thermal ? pairGuide(asset, t) : null;
   const steps = operatorSteps(asset, t);
   const reasons = judgmentLines(asset, t);
-  const notices = visibleLimitations(asset, place != null, t);
   const alarms = electricalAlarmLabels(asset, t);
   const modelMessage = storedModelMessage(asset);
   const saved = confirmation ? confirmationCopy(confirmation, t) : null;
@@ -121,7 +119,7 @@ export function AssetDetail({
 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-xl font-medium text-ink">{displayAssetId(asset.asset_id)}</h2>
+          <h2 className="font-mono text-xl font-medium text-ink">{displayAssetId(asset.asset_id)}</h2>
           <p className="mt-0.5 text-sm text-muted">{thermal ? t("detail.thermal") : t("detail.circuit")}</p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
@@ -139,14 +137,6 @@ export function AssetDetail({
           layout="inline"
         />
       </div>
-
-      {notices.length > 0 ? (
-        <ul className="mt-3 space-y-1 rounded-md bg-card px-3 py-2 text-xs leading-5 text-ink">
-          {notices.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      ) : null}
 
       {thermal && asset.thermal_image_url ? (
         <div className="mt-4">
@@ -207,8 +197,7 @@ export function AssetDetail({
             <span>{cpLabel(asset.cp_status, t)}</span>
             {asset.candidate_set.length > 0 ? <span>{asset.candidate_set.join(" / ")}</span> : null}
           </div>
-          <p className="text-muted">{t("detail.confidence", { value: asset.top1_prob == null ? "—" : formatConfidence(asset.top1_prob) })}</p>
-          {asset.rank != null ? <p>{t("detail.rank", { rank: asset.rank })}</p> : null}
+          <p className="tabular-nums text-muted">{t("detail.confidence", { value: asset.top1_prob == null ? "—" : formatConfidence(asset.top1_prob) })}</p>
         </Block>
       ) : (
         <Block title={t("detail.electrical")}>
@@ -224,7 +213,7 @@ export function AssetDetail({
 
       <Block title={t("detail.location")}>
         {place ? (
-          <p>{layoutId(place.array, place.row, place.col)}</p>
+          <p className="font-mono">{layoutId(place.array, place.row, place.col)}</p>
         ) : (
           <p>{t("detail.locationUnknown")}</p>
         )}
@@ -308,7 +297,7 @@ export function AssetDetail({
           <div>
             <h3 className="text-xs uppercase tracking-wide text-muted">{t("detail.limits")}</h3>
             <ul className="mt-1 list-disc space-y-1 pl-4">
-              {evidenceLimitations(asset, t).map((line) => (
+              {evidenceLimitations(asset, t, place != null).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>

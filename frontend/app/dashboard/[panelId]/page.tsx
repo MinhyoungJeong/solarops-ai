@@ -40,7 +40,7 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
           >
             <T k="panel.back" />
           </Link>
-          <h1 className="mt-3 font-display text-4xl text-ink">{panel.id}</h1>
+          <h1 className="mt-3 font-mono text-4xl text-ink">{panel.id}</h1>
           {locationLine ? (
             <p className="mt-2 text-sm text-muted">{locationLine}</p>
           ) : null}
@@ -75,7 +75,7 @@ export default async function PanelDetailPage({ params }: PanelPageProps) {
                 <dt className="text-xs uppercase tracking-[0.14em] text-muted">
                   <T k="panel.prob" />
                 </dt>
-                <dd className="mt-1 text-ink">
+                <dd className="mt-1 tabular-nums text-ink">
                   {formatConfidence(panel.top1_prob ?? panel.confidence)}
                 </dd>
               </div>

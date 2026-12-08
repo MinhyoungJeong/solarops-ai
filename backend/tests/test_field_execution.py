@@ -136,3 +136,30 @@ class FieldExecutionTests(unittest.TestCase):
             else ""
         )
         self.assertEqual(confirmation_after, self.confirmation_before)
+
+    def test_circuit_record_does_not_clear_the_alarm(self) -> None:
+        session_id = self._plan(["S1"])
+        saved = self.client.put(
+            f"/api/safety/field-execution/{session_id}/S1",
+            json={"stage": "safety", "findings_note": "아크 경보 확인", "action_taken": "회로 안전 점검", "field_follow_up": True},
+        )
+        self.assertEqual(saved.status_code, 200)
+        self.assertIn("회로", saved.json()["events"][-1]["message"])
+        done = self.client.put(
+            f"/api/safety/field-execution/{session_id}/S1",
+            json={"stage": "completed", "findings_note": "아크 경보 확인", "action_taken": "회로 안전 점검", "field_follow_up": True, "register_report": True},
+        )
+        self.assertEqual(done.status_code, 200)
+        self.assertIn("회로", done.json()["events"][-2]["message"])
+        from app.safety.scenarios import compose_worklist
+
+        urgent = compose_worklist(("S1",)).urgent[0]
+        self.assertEqual(urgent.assessment.safety_grade, "A")
+        self.assertEqual(urgent.queue, "urgent")
+        self.assertEqual(Path(work_status.STORE_PATH).read_text(encoding="utf-8"), self.status_before)
+        confirmation_after = (
+            Path(confirmations.STORE_PATH).read_text(encoding="utf-8")
+            if Path(confirmations.STORE_PATH).exists()
+            else ""
+        )
+        self.assertEqual(confirmation_after, self.confirmation_before)

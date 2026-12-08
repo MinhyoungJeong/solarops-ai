@@ -19,7 +19,12 @@ STORE_PATH = Path(__file__).resolve().parents[2] / "data" / "inspection_sessions
 _LOCK = threading.Lock()
 
 URGENT_RESPONSES = ("needed", "handed_off", "recorded")
-FOCUSES = ("inspection", "review")
+# all/urgent/panels are the planner tabs. inspection/review remain valid for sessions saved earlier.
+# selected_ids is the chosen set. execution_order is the work sequence.
+# Neither field clears a safety alarm or authorizes field release.
+FOCUSES = ("all", "urgent", "panels", "inspection", "review")
+PLANNING_MODES = ("manual", "ai")
+TASK_TYPES = ("", "safety_response", "panel_inspection", "diagnostic_review")
 
 
 def _now() -> str:
@@ -99,10 +104,16 @@ def _drafts(raw: object) -> Dict[str, dict]:
 
 def _instruction(raw: object) -> dict:
     source = raw if isinstance(raw, dict) else {}
+    task_type = str(source.get("task_type") or "")
+    if task_type not in TASK_TYPES:
+        raise ValueError("task_type is not recognized")
     return {
         "request_note": str(source.get("request_note") or "")[:2000],
         "extra_check": bool(source.get("extra_check")),
         "manager_note": str(source.get("manager_note") or "")[:2000],
+        "assignee": str(source.get("assignee") or "")[:80],
+        "task_type": task_type,
+        "selection_reason": str(source.get("selection_reason") or "")[:500],
     }
 
 
@@ -137,6 +148,31 @@ def _selected(raw: object, allowed: list) -> list:
     return cleaned
 
 
+def _execution_order(raw: object, selected: list) -> list:
+    """Keep a stored sequence, then append any selected id that is missing.
+
+    An id outside the selected set is rejected. CP status is not a sort key here.
+    """
+
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list):
+        raise ValueError("execution_order must be a list")
+    selected_set = set(selected)
+    cleaned = []
+    for item in raw:
+        scenario_id = str(item)
+        if scenario_id not in selected_set:
+            raise ValueError("execution asset is not selected")
+        get_scenario(scenario_id)
+        if scenario_id not in cleaned:
+            cleaned.append(scenario_id)
+    for scenario_id in selected:
+        if scenario_id not in cleaned:
+            cleaned.append(scenario_id)
+    return cleaned
+
+
 def present_session(record: dict) -> dict:
     """Fill plan fields for sessions saved before planning existed. Does not write."""
 
@@ -144,9 +180,14 @@ def present_session(record: dict) -> dict:
     return {
         **record,
         "status": status,
+        "planning_mode": record.get("planning_mode") if record.get("planning_mode") in PLANNING_MODES else "manual",
         "selected_ids": list(record.get("selected_ids") or []),
+        "execution_order": list(record.get("execution_order") or []),
         "plan_assignee": str(record.get("plan_assignee") or ""),
-        "instructions": record.get("instructions") if isinstance(record.get("instructions"), dict) else {},
+        "instructions": {
+            str(key): _instruction(value)
+            for key, value in (record.get("instructions") if isinstance(record.get("instructions"), dict) else {}).items()
+        },
     }
 
 
@@ -169,12 +210,14 @@ def create_session(site_id: str, scenario_ids: list, weather: object = None) -> 
         "step": 1,
         "asset_index": 0,
         "review_index": 0,
-        "focus": "inspection",
+        "focus": "all",
         "return_to_review": False,
         "urgent_responses": {},
         "drafts": {},
         "weather": _weather(weather),
+        "planning_mode": "manual",
         "selected_ids": [],
+        "execution_order": [],
         "plan_assignee": "",
         "instructions": {},
     }
@@ -228,10 +271,15 @@ def save_session(session_id: str, patch: dict) -> dict:
         selected_ids = (
             _selected(patch["selected_ids"], allowed) if "selected_ids" in patch else list(current.get("selected_ids") or [])
         )
+        stored_order = patch["execution_order"] if "execution_order" in patch else current.get("execution_order")
+        execution_order = _execution_order(stored_order, selected_ids)
         instructions = (
             _instructions(patch["instructions"], allowed) if "instructions" in patch else dict(current.get("instructions") or {})
         )
         assignee = str(patch.get("plan_assignee", current.get("plan_assignee") or ""))[:80]
+        mode = str(patch.get("planning_mode", current.get("planning_mode") or "manual"))
+        if mode not in PLANNING_MODES:
+            raise ValueError("planning_mode must be manual or ai")
         updated = {
             **current,
             "step": step,
@@ -243,6 +291,8 @@ def save_session(session_id: str, patch: dict) -> dict:
             "drafts": _drafts(patch.get("drafts", current["drafts"])),
             "weather": _weather(patch["weather"]) if "weather" in patch else current.get("weather"),
             "selected_ids": selected_ids,
+            "execution_order": execution_order,
+            "planning_mode": mode,
             "plan_assignee": assignee,
             "instructions": instructions,
             "updated_at": _now(),

@@ -137,6 +137,15 @@ def _review_sort_key(item: WorkItem) -> Tuple[str, str]:
     return (item.assessment.asset_id, item.scenario_id)
 
 
+def ordered_for_execution(items: Sequence[WorkItem]) -> Tuple[WorkItem, ...]:
+    """Plan work sequence. Urgent assets use the existing review key; the rest use the inspection key."""
+
+    urgent = [item for item in items if item.queue == "urgent" or item.assessment.safety_grade == "A"]
+    urgent_ids = {id(item) for item in urgent}
+    rest = [item for item in items if id(item) not in urgent_ids]
+    return tuple(sorted(urgent, key=_review_sort_key) + sorted(rest, key=_inspection_sort_key))
+
+
 def build_worklist_from_snapshots(
     pairs: Sequence[Tuple[str, AssetSnapshot]],
 ) -> InspectionWorklist:

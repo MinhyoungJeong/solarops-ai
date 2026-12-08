@@ -9,14 +9,13 @@ import {
 import { WorkStatusControl } from "@/components/ops/WorkStatusControl";
 import { useI18n } from "@/lib/i18n";
 import { displayAssetId } from "@/lib/site-layout";
-import type { InspectionQueue, InspectionWorklist, WorklistItem, WorklistSummary } from "@/lib/types";
+import type { InspectionQueue, InspectionWorklist, WorklistItem } from "@/lib/types";
 
-const FILTERS: { id: "all" | InspectionQueue; label: string; countKey: keyof WorklistSummary }[] = [
-  { id: "all", label: "All", countKey: "total" },
-  { id: "urgent", label: "Urgent", countKey: "urgent" },
-  { id: "inspection", label: "Inspection", countKey: "inspection" },
-  { id: "review", label: "Review", countKey: "review" },
-  { id: "excluded", label: "Excluded", countKey: "excluded" },
+const FILTERS: { id: "all" | Exclude<InspectionQueue, "excluded">; countKey: "urgent" | "inspection" | "review" | "total" }[] = [
+  { id: "all", countKey: "total" },
+  { id: "urgent", countKey: "urgent" },
+  { id: "inspection", countKey: "inspection" },
+  { id: "review", countKey: "review" },
 ];
 
 const filterTone: Record<(typeof FILTERS)[number]["id"], string> = {
@@ -24,12 +23,11 @@ const filterTone: Record<(typeof FILTERS)[number]["id"], string> = {
   urgent: "bg-red-50 text-red-800",
   inspection: "bg-sky-50 text-sky-900",
   review: "bg-amber-50 text-amber-900",
-  excluded: "bg-slate-100 text-slate-600",
 };
 
-function flatten(result: InspectionWorklist | null): WorklistItem[] {
+function taskItems(result: InspectionWorklist | null): WorklistItem[] {
   if (!result) return [];
-  return [...result.urgent, ...result.inspection, ...result.review, ...result.excluded];
+  return [...result.urgent, ...result.inspection, ...result.review];
 }
 
 export function InspectionWorklistPane({
@@ -58,15 +56,16 @@ export function InspectionWorklistPane({
   startDisabled?: boolean;
 }) {
   const { t } = useI18n();
-  const rows = flatten(result).filter((item) => filter === "all" || item.queue === filter);
-
+  const shown = filter === "excluded" ? "all" : filter;
+  const rows = taskItems(result).filter((item) => shown === "all" || item.queue === shown);
   const counts = result?.summary;
+  const taskTotal = (counts?.urgent ?? 0) + (counts?.inspection ?? 0) + (counts?.review ?? 0);
 
   return (
     <div className="flex shrink-0 flex-col overflow-hidden rounded-lg border border-black/[0.06] bg-white">
       <div className="border-b border-black/[0.06] px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-medium text-ink">{t("worklist.title")}</h2>
+          <h2 className="text-base font-bold text-ink">{t("worklist.title")}</h2>
           <div className="flex flex-wrap gap-1">
             {onResumeInspection && resumeSessions.length > 0 ? (
               <ResumeControl sessions={resumeSessions} onResume={onResumeInspection} />
@@ -76,13 +75,13 @@ export function InspectionWorklistPane({
                 type="button"
                 onClick={onStartInspection}
                 disabled={startDisabled}
-                className="rounded bg-ink px-2.5 py-1 text-xs text-white disabled:opacity-50"
+                className="rounded bg-ink px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
               >
                 {t("worklist.start")}
               </button>
             ) : null}
             {onPlayDemo ? (
-              <button type="button" onClick={onPlayDemo} className="rounded border border-black/10 px-2.5 py-1 text-xs text-ink">
+              <button type="button" onClick={onPlayDemo} className="rounded border border-black/10 px-2.5 py-1 text-xs font-medium text-ink">
                 {t("worklist.demo")}
               </button>
             ) : null}
@@ -93,14 +92,14 @@ export function InspectionWorklistPane({
             <button
               key={item.id}
               type="button"
-              aria-pressed={filter === item.id}
+              aria-pressed={shown === item.id}
               onClick={() => onFilter(item.id)}
               className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium leading-4 ${
-                filter === item.id ? "bg-ink text-white" : filterTone[item.id]
+                shown === item.id ? "bg-ink text-white" : filterTone[item.id]
               }`}
             >
               {t(item.id === "all" ? "queue.all" : `queue.${item.id}`)}
-              <span className="tabular-nums">{counts ? counts[item.countKey] : 0}</span>
+              <span className="tabular-nums">{item.id === "all" ? taskTotal : counts ? counts[item.countKey] : 0}</span>
             </button>
           ))}
         </div>
@@ -109,12 +108,11 @@ export function InspectionWorklistPane({
         <table className="w-full table-fixed border-collapse text-left">
           <thead className="sticky top-0 bg-white text-[10px] uppercase leading-3 tracking-wide text-muted">
             <tr>
-              <th className="w-8 px-1 py-1.5 font-medium">{t("worklist.rank")}</th>
-              <th className="w-[18%] px-1 py-1.5 font-medium">{t("worklist.asset")}</th>
-              <th className="px-1 py-1.5 font-medium">{t("worklist.anomaly")}</th>
-              <th className="px-1 py-1.5 font-medium">{t("worklist.safety")}</th>
-              <th className="px-1 py-1.5 font-medium">{t("worklist.priority")}</th>
-              <th className="w-[5.25rem] px-1 py-1.5 font-medium">{t("worklist.status")}</th>
+              <th className="w-[22%] px-1 py-1.5 font-semibold">{t("worklist.asset")}</th>
+              <th className="px-1 py-1.5 font-semibold">{t("worklist.anomaly")}</th>
+              <th className="px-1 py-1.5 font-semibold">{t("worklist.safety")}</th>
+              <th className="px-1 py-1.5 font-semibold">{t("worklist.priority")}</th>
+              <th className="w-[5.25rem] px-1 py-1.5 font-semibold">{t("worklist.status")}</th>
             </tr>
           </thead>
           <tbody>
@@ -156,14 +154,11 @@ function WorklistRow({
         selected ? "bg-amber/10" : "hover:bg-black/[0.03]"
       }`}
     >
-      <td className="overflow-hidden px-1 py-1.5 text-xs tabular-nums text-muted">{item.rank ?? "—"}</td>
       <td className="overflow-hidden px-1 py-1.5">
-        <span className="block truncate text-xs font-medium text-ink">{displayAssetId(item.asset_id)}</span>
-        {item.virtual_bind || item.field_confirmation ? (
+        <span className="block truncate font-mono text-xs font-medium text-ink">{displayAssetId(item.asset_id)}</span>
+        {item.field_confirmation ? (
           <span className="block truncate text-[10px] text-muted">
-            {item.virtual_bind ? t("dash.virtual") : ""}
-            {item.virtual_bind && item.field_confirmation ? " · " : ""}
-            {item.field_confirmation ? t("overview.fieldVerified", { cls: item.field_confirmation.user_class }) : ""}
+            {t("overview.fieldVerified", { cls: item.field_confirmation.user_class })}
           </span>
         ) : null}
       </td>
@@ -174,7 +169,13 @@ function WorklistRow({
         <SafetyStatusBadge grade={item.safety_grade} />
       </td>
       <td className="overflow-hidden px-1 py-1.5">
-        <InspectionPriorityBadge priority={item.inspection_priority} />
+        {item.queue === "urgent" ? (
+          <span className="inline-flex max-w-full whitespace-normal rounded-md bg-red-50 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-red-800">
+            {t("plan.immediate")}
+          </span>
+        ) : (
+          <InspectionPriorityBadge priority={item.inspection_priority} />
+        )}
       </td>
       <td className="overflow-visible px-1 py-1">
         <WorkStatusControl
@@ -216,7 +217,7 @@ function ResumeControl({
       <button
         type="button"
         onClick={() => selected && onResume(selected)}
-        className="rounded border border-black/10 px-2.5 py-1 text-xs text-ink"
+        className="rounded border border-black/10 px-2.5 py-1 text-xs font-medium text-ink"
       >
         {t("worklist.resume")}
       </button>

@@ -56,7 +56,6 @@ function InfoTip({ label, text }: { label: string; text: string }) {
 function contextMark(item: WorklistItem, t: (key: string) => string) {
   const bits: string[] = [];
   if (item.asset_type !== "panel") bits.push(t("dash.locationUnknown"));
-  if (item.virtual_bind) bits.push(t("dash.virtual"));
   return bits.join(" · ");
 }
 
@@ -80,8 +79,7 @@ function WorkflowCard({
       className="w-full rounded-md px-2 py-1.5 text-left hover:bg-black/[0.03]"
     >
       <span className="flex items-center gap-2">
-        <span className="min-w-0 truncate text-sm font-medium text-ink">{displayAssetId(item.asset_id)}</span>
-        {item.rank != null ? <span className="shrink-0 text-[11px] text-muted">{t("overview.rank", { rank: item.rank })}</span> : null}
+        <span className="min-w-0 truncate font-mono text-sm font-medium text-ink">{displayAssetId(item.asset_id)}</span>
         <span className="ml-auto shrink-0">
           <WorkStatusMark status={item.work_status ?? "todo"} />
         </span>
@@ -153,7 +151,7 @@ export function RecommendedInspectionWorkflow({
   return (
     <section className="shrink-0 rounded-lg border border-black/[0.06] bg-white px-1 py-2">
       <div className="flex items-center gap-2 px-2">
-        <h2 className="text-sm font-medium text-ink">{t("overview.workflow")}</h2>
+        <h2 className="text-sm font-bold text-ink">{t("overview.workflow")}</h2>
         <InfoTip
           label={t("overview.workflowTipLabel")}
           text={t("overview.workflowTip")}
@@ -217,7 +215,7 @@ export function AiDiagnosticReview({
   return (
     <section className="shrink-0 rounded-lg border border-black/[0.06] bg-white px-3 py-2">
       <div className="flex items-center gap-2">
-        <h2 className="text-sm font-medium text-ink">{t("overview.ai")}</h2>
+        <h2 className="text-sm font-bold text-ink">{t("overview.ai")}</h2>
         <InfoTip
           label={t("overview.cpTipLabel")}
           text={t("overview.cpTip")}
@@ -251,7 +249,7 @@ export function AiDiagnosticReview({
               className="w-full rounded-md px-2 py-1.5 text-left hover:bg-black/[0.03]"
             >
               <span className="flex items-center gap-2">
-                <span className="min-w-0 truncate text-sm font-medium text-ink">{displayAssetId(item.asset_id)}</span>
+                <span className="min-w-0 truncate font-mono text-sm font-medium text-ink">{displayAssetId(item.asset_id)}</span>
                 <span className="shrink-0 text-[11px] text-muted">{item.cp_status === "top2" ? t("overview.cp.top2") : t("overview.cp.uncertain")}</span>
               </span>
               <span className="mt-0.5 block truncate text-xs text-ink">{item.candidate_set.join(" / ")}</span>

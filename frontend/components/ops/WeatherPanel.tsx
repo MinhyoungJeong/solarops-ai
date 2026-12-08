@@ -8,6 +8,7 @@ import {
   type WeatherCondition,
   type WeatherSnapshot,
 } from "@/lib/weather-types";
+import { WeatherIcon } from "@/components/ops/WeatherIcon";
 
 function fmt(value: number | null, unit: string) {
   const usable = displayWeatherNumber(value);
@@ -54,16 +55,19 @@ export function WeatherPanel({
   return (
     <div className="pointer-events-auto w-[18.5rem] rounded-md bg-ink/82 px-3 py-2.5 text-white shadow">
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-[13px] font-medium">
-            {t(`period.${period}`)} · {t(`cond.${condition}`)}
-          </p>
-          <p className="mt-0.5 text-[11px] text-white/70">
-            {live?.simulatedSite ? t("weather.regionalSim") : t("weather.regional")}
-          </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <WeatherIcon condition={condition} period={period} size={26} surface="dark" />
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium">
+              {t(`period.${period}`)} · {t(`cond.${condition}`)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-white/70">
+              {live?.simulatedSite ? t("weather.regionalSim") : t("weather.regional")}
+            </p>
+          </div>
         </div>
         <span
-          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${
+          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
             status === "live"
               ? "bg-emerald-500/90 text-white"
               : status === "preview"
@@ -80,19 +84,19 @@ export function WeatherPanel({
       <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
         <div>
           <dt className="text-white/55">{t("weather.temp")}</dt>
-          <dd>{fmt(live?.temperatureC ?? null, "°C")}</dd>
+          <dd className="tabular-nums">{fmt(live?.temperatureC ?? null, "°C")}</dd>
         </div>
         <div>
           <dt className="text-white/55">{t("weather.wind")}</dt>
-          <dd>{fmt(live?.windMs ?? null, "m/s")}</dd>
+          <dd className="tabular-nums">{fmt(live?.windMs ?? null, "m/s")}</dd>
         </div>
         <div>
           <dt className="text-white/55">{t("weather.humidity")}</dt>
-          <dd>{fmt(live?.humidity ?? null, "%")}</dd>
+          <dd className="tabular-nums">{fmt(live?.humidity ?? null, "%")}</dd>
         </div>
         <div>
           <dt className="text-white/55">{t("weather.precip")}</dt>
-          <dd>{fmt(live?.rainfallMm ?? null, "mm")}</dd>
+          <dd className="tabular-nums">{fmt(live?.rainfallMm ?? null, "mm")}</dd>
         </div>
       </dl>
       <p className="mt-2 text-[11px] text-white/60">
@@ -117,7 +121,7 @@ export function WeatherPanel({
         <button
           type="button"
           onClick={onLive}
-          className={`rounded px-1.5 py-0.5 text-[10px] ${
+          className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
             status !== "preview" ? "bg-white text-ink" : "bg-white/15"
           }`}
         >
@@ -131,7 +135,7 @@ export function WeatherPanel({
             key={item}
             type="button"
             onClick={() => onPreviewPeriod(item)}
-            className={`rounded px-1.5 py-0.5 text-[10px] ${
+            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
               previewPeriod === item ? "bg-white text-ink" : "bg-white/15"
             }`}
           >
@@ -146,7 +150,7 @@ export function WeatherPanel({
             key={item}
             type="button"
             onClick={() => onPreviewWeather(item)}
-            className={`rounded px-1.5 py-0.5 text-[10px] ${
+            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
               previewWeather === item ? "bg-white text-ink" : "bg-white/15"
             }`}
           >

@@ -5,6 +5,7 @@ import { ThermalPreview } from "@/components/ThermalPreview";
 import { AnomalyTypeBadge, InspectionPriorityBadge, SafetyStatusBadge } from "@/components/ops/WorklistBadges";
 import {
   createFollowUp,
+  createFollowUpDraft,
   listFieldExecution,
   listFollowUps,
   saveFieldConfirmation,
@@ -13,10 +14,12 @@ import {
   updateFollowUp,
   getInspectionSession,
 } from "@/lib/api";
-import { overviewActionLine } from "@/lib/asset-detail-copy";
+import { electricalAlarmLabels, overviewActionLine } from "@/lib/asset-detail-copy";
 import { formatConfidence } from "@/lib/format";
 import {
   emptyInstruction,
+  resolveExecutionOrder,
+  selectableAssets,
   type ExecutionStage,
   type FieldExecution,
   type FollowUpTask,
@@ -25,12 +28,14 @@ import {
 } from "@/lib/inspection-session";
 import { formatStamp, useI18n } from "@/lib/i18n";
 import type { CopyFn } from "@/lib/i18n-dict";
-import { cpLabel } from "@/lib/ops-labels";
+import { withMonoIds } from "@/components/MonoId";
 import { displayAssetId } from "@/lib/site-layout";
 import type { InspectionWorklist, WorkStatus, WorklistItem } from "@/lib/types";
 
 const STAGES: ExecutionStage[] = ["accepted", "safety", "panel", "recording", "completed"];
+const CIRCUIT_STAGES: ExecutionStage[] = ["accepted", "safety", "recording", "completed"];
 const STAGE_KEYS = ["track.stage.accepted", "track.stage.safety", "track.stage.panel", "track.stage.recording", "track.stage.completed"];
+const CIRCUIT_STAGE_KEYS = ["track.stage.accepted", "track.stage.safety", "track.stage.recording", "track.stage.completed"];
 function stageLabel(stage: ExecutionStage, t: CopyFn) {
   return t(`track.status.${stage}`);
 }
@@ -58,12 +63,97 @@ function catalogOf(result: InspectionWorklist): WorklistItem[] {
 
 function buildScript(result: InspectionWorklist, selectedIds?: string[]): Beat[] {
   if (selectedIds && selectedIds.length > 0) {
-    const panels = selectedIds
+    const assets = selectedIds
       .map((id) => catalogOf(result).find((item) => item.scenario_id === id))
-      .filter((item): item is WorklistItem => Boolean(item && item.asset_type !== "circuit"));
-    if (panels.length > 0) return buildPanelScript(result, panels);
+      .filter((item): item is WorklistItem => Boolean(item));
+    if (assets.length > 0) return buildPlanScript(assets);
   }
   return buildPanelScript(result, [result.inspection[0] ?? result.review[0]].filter((item): item is WorklistItem => Boolean(item)));
+}
+
+function finishBeats(asset: WorklistItem, last: boolean, noun: "회로" | "패널", followUp: boolean): Beat[] {
+  const name = displayAssetId(asset.asset_id);
+  const beats: Beat[] = [
+    { stage: "completed", scenarioId: asset.scenario_id, message: `담당자가 ${name} ${noun}의 점검을 완료했습니다.` },
+    { stage: "completed", scenarioId: asset.scenario_id, message: "점검 보고서가 등록되었습니다.", report: true, openReport: last },
+  ];
+  if (followUp) {
+    beats.push({
+      stage: "completed",
+      scenarioId: asset.scenario_id,
+      message: "추가 확인이 필요한 후속 업무가 등록되었습니다.",
+      report: true,
+      openReport: last,
+      followUp: true,
+      holdFilter: !last,
+    });
+  }
+  return beats;
+}
+
+function circuitBeats(asset: WorklistItem, last: boolean): Beat[] {
+  const name = displayAssetId(asset.asset_id);
+  const action = overviewActionLine(asset) || asset.recommended_action;
+  return [
+    { stage: "accepted", scenarioId: asset.scenario_id, message: "담당자가 점검 업무를 접수했습니다." },
+    { stage: "safety", scenarioId: asset.scenario_id, message: "담당자가 회로 안전 상태를 확인하고 있습니다." },
+    {
+      stage: "recording",
+      scenarioId: asset.scenario_id,
+      message: `담당자가 ${name} 회로의 점검 결과를 기록하고 있습니다.`,
+      findings: "가상 현장 기록",
+      action: action || "가상 조치",
+      followUp: true,
+    },
+    ...finishBeats(asset, last, "회로", true),
+  ];
+}
+
+function panelAssetBeats(asset: WorklistItem, firstPanel: boolean, last: boolean): Beat[] {
+  const name = displayAssetId(asset.asset_id);
+  const action = overviewActionLine(asset) || asset.recommended_action;
+  const userClass = asset.candidate_set[0] ?? asset.predicted_class ?? "";
+  const followUp = asset.queue !== "inspection";
+  const beats: Beat[] = [
+    { stage: "accepted", scenarioId: asset.scenario_id, message: "담당자가 점검 업무를 접수했습니다." },
+    { stage: "safety", scenarioId: asset.scenario_id, message: `담당자가 ${name} 안전 상태를 확인하고 있습니다.` },
+    { stage: "panel", scenarioId: asset.scenario_id, message: `${name} 패널의 점검을 시작했습니다.` },
+    { stage: "panel", scenarioId: asset.scenario_id, message: action ? `현재 ${action}` : "패널 점검을 진행하고 있습니다." },
+  ];
+  if (firstPanel) {
+    beats.push({
+      stage: "panel",
+      scenarioId: asset.scenario_id,
+      message: "추가 검사로 예상보다 30분 더 소요될 예정입니다.",
+      delayMinutes: 30,
+      delayReason: "추가 검사",
+    });
+  }
+  beats.push({
+    stage: "recording",
+    scenarioId: asset.scenario_id,
+    message: `담당자가 ${name} 패널의 점검 결과를 기록하고 있습니다.`,
+    findings: "가상 현장 기록",
+    action: action || "가상 조치",
+    userClass,
+    followUp,
+  });
+  beats.push(...finishBeats(asset, last, "패널", followUp));
+  return beats;
+}
+
+function buildPlanScript(assets: WorklistItem[]): Beat[] {
+  const beats: Beat[] = [];
+  let seenPanel = false;
+  assets.forEach((asset, index) => {
+    const last = index === assets.length - 1;
+    if (asset.asset_type === "circuit") beats.push(...circuitBeats(asset, last));
+    else {
+      beats.push(...panelAssetBeats(asset, !seenPanel, last));
+      seenPanel = true;
+    }
+  });
+  return beats;
 }
 
 function buildPanelScript(result: InspectionWorklist, panels: WorklistItem[]): Beat[] {
@@ -150,15 +240,22 @@ export function useTrackingModel({
   plan,
   result,
   siteName,
+  autostart = false,
 }: {
   enabled: boolean;
   mode: "live" | "demo";
   plan: InspectionSession | null;
   result: InspectionWorklist | null;
   siteName: string;
+  autostart?: boolean;
 }) {
   const demo = mode === "demo";
-  const script = useMemo(() => (result ? buildScript(result, demo ? undefined : plan?.selected_ids) : []), [result, demo, plan?.selected_ids]);
+  const script = useMemo(() => {
+    if (!result) return [];
+    if (demo) return buildScript(result);
+    const selected = plan?.selected_ids ?? [];
+    return buildScript(result, resolveExecutionOrder(selectableAssets(result), selected, plan?.execution_order));
+  }, [result, demo, plan?.selected_ids, plan?.execution_order]);
   const [session, setSession] = useState<InspectionSession | null>(plan);
   const [records, setRecords] = useState<FieldExecution[]>([]);
   const [tasks, setTasks] = useState<FollowUpTask[]>([]);
@@ -265,7 +362,7 @@ export function useTrackingModel({
             report_id: `rpt_demo_${scenarioId}`,
             title: "Further inspection",
             detail: "Simulated follow-up",
-            assignee: "Demo technician (virtual)",
+            assignee: demo ? "Demo technician (virtual)" : session?.plan_assignee || "",
             due_at: null,
             status: "todo",
             result_note: "",
@@ -294,7 +391,9 @@ export function useTrackingModel({
   const catalog = result ? [...result.urgent, ...result.inspection, ...result.review, ...result.excluded] : [];
   const selectedIds = demo
     ? Array.from(new Set(script.map((item) => item.scenarioId).filter((id): id is string => Boolean(id))))
-    : session?.selected_ids ?? [];
+    : result
+      ? resolveExecutionOrder(selectableAssets(result), session?.selected_ids ?? [], session?.execution_order)
+      : session?.selected_ids ?? [];
   const rows = selectedIds.map((id) => catalog.find((item) => item.scenario_id === id)).filter((item): item is WorklistItem => Boolean(item));
   const executionFor = (id: string) => records.find((item) => item.scenario_id === id) ?? null;
   const visible = rows.filter((item) => {
@@ -348,6 +447,29 @@ export function useTrackingModel({
     setTasks((currentTasks) => currentTasks.map((item) => (item.task_id === task.task_id ? updated : item)));
   }
 
+  const autostarted = useRef(false);
+  function beginSimulation() {
+    playbackRef.current = true;
+    setSimulating(true);
+    setPlaying(false);
+    setBeat(-1);
+    setRecords([]);
+    setTasks([]);
+    setCurrentId(null);
+    setReportId(null);
+    setFilter("all");
+    setEditingId(null);
+    setPlaying(true);
+  }
+  const beginRef = useRef(beginSimulation);
+  beginRef.current = beginSimulation;
+  useEffect(() => {
+    if (!autostart || demo || !enabled || !result || autostarted.current) return;
+    if ((plan?.selected_ids.length ?? 0) === 0) return;
+    autostarted.current = true;
+    beginRef.current();
+  }, [autostart, demo, enabled, result, plan?.selected_ids]);
+
   return {
     demo,
     simulating,
@@ -355,7 +477,7 @@ export function useTrackingModel({
     canSimulate: !demo && (session?.selected_ids.length ?? 0) > 0,
     siteName,
     session,
-    assignee: playback ? "Demo technician (virtual)" : session?.plan_assignee || "—",
+    assignee: demo ? "Demo technician (virtual)" : session?.plan_assignee || "—",
     message,
     current,
     currentAsset,
@@ -366,6 +488,10 @@ export function useTrackingModel({
         : null,
     activePanelId:
       currentAsset && currentAsset.asset_type !== "circuit" && current && (current.stage === "accepted" || current.stage === "panel" || current.stage === "recording")
+        ? currentAsset.scenario_id
+        : null,
+    activeCircuitId:
+      currentAsset && currentAsset.asset_type === "circuit" && current && (current.stage === "safety" || current.stage === "recording")
         ? currentAsset.scenario_id
         : null,
     motionPaused: playback && !playing,
@@ -387,17 +513,7 @@ export function useTrackingModel({
     speed,
     setSpeed,
     startSimulation() {
-      playbackRef.current = true;
-      setSimulating(true);
-      setPlaying(false);
-      setBeat(-1);
-      setRecords([]);
-      setTasks([]);
-      setCurrentId(null);
-      setReportId(null);
-      setFilter("all");
-      setEditingId(null);
-      setPlaying(true);
+      beginSimulation();
     },
     stopSimulation() {
       playbackRef.current = false;
@@ -492,6 +608,10 @@ function presentStatus(message: string, kind: string | undefined, assetId: strin
   return { text: message, icon: "clipboard", label: t("track.label.update") };
 }
 
+function allInspectionsDone(model: TrackingModel) {
+  return model.playback && !model.playing && model.counts.total > 0 && model.counts.done === model.counts.total && model.activity.length > 0;
+}
+
 function viewStatus(model: TrackingModel, t: CopyFn): Presented {
   const assetId = model.currentAsset ? displayAssetId(model.currentAsset.asset_id) : "";
   const last = model.current?.events[model.current.events.length - 1];
@@ -500,8 +620,7 @@ function viewStatus(model: TrackingModel, t: CopyFn): Presented {
       model.allRows.some((row) => row.scenario_id !== model.current?.scenario_id && model.executionFor(row.scenario_id)?.stage === "completed"),
   );
   const presented = presentStatus(model.message, last?.kind, assetId, last?.kind === "delay" ? model.current?.delay_minutes ?? null : null, nextPanel, t);
-  const finished = model.playback && !model.playing && model.counts.total > 0 && model.counts.done === model.counts.total && model.activity.length > 0;
-  if (finished) return { text: t("track.msg.allDone"), icon: "check", label: t("track.label.completed") };
+  if (allInspectionsDone(model)) return { text: t("track.msg.allDone"), icon: "check", label: t("track.label.completed") };
   return presented;
 }
 
@@ -563,10 +682,11 @@ function StageIcon({ name, paused }: { name: StatusIcon; paused: boolean }) {
   );
 }
 
-function barState(index: number, stage: ExecutionStage | null): "done" | "active" | "pending" {
+function barState(index: number, stage: ExecutionStage | null, stages: ExecutionStage[]): "done" | "active" | "pending" {
   if (!stage) return "pending";
   if (stage === "completed") return "done";
-  const current = STAGES.indexOf(stage);
+  const current = stages.indexOf(stage);
+  if (current < 0) return "pending";
   if (index < current) return "done";
   if (index === current) return "active";
   return "pending";
@@ -575,6 +695,9 @@ function barState(index: number, stage: ExecutionStage | null): "done" | "active
 export function TrackingHeader({ model, onExit }: { model: TrackingModel; onExit: () => void }) {
   const { t } = useI18n();
   const stage = model.current?.stage ?? null;
+  const circuitTrack = model.currentAsset?.asset_type === "circuit";
+  const stageKeys = circuitTrack ? CIRCUIT_STAGE_KEYS : STAGE_KEYS;
+  const stageValues = circuitTrack ? CIRCUIT_STAGES : STAGES;
   const delay = model.current && model.current.delay_minutes != null && model.current.stage !== "completed" ? model.current : null;
   const headline = viewStatus(model, t);
   return (
@@ -589,13 +712,13 @@ export function TrackingHeader({ model, onExit }: { model: TrackingModel; onExit
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[28px] font-semibold leading-tight text-ink">{t("track.title")}</h2>
+          <h2 className="text-[28px] font-bold leading-tight text-ink">{t("track.title")}</h2>
           <p className="mt-1 text-[22px] font-medium text-ink">{model.siteName}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {model.playback ? <span className="rounded-full bg-amber-100 px-3 py-1.5 text-[14px] text-amber-950">{t("track.simulated")}</span> : null}
           {model.canSimulate && !model.simulating ? (
-            <button type="button" onClick={model.startSimulation} className="rounded-full bg-ink px-3 py-1.5 text-[14px] text-white">{t("track.start")}</button>
+            <button type="button" onClick={model.startSimulation} className="rounded-full bg-ink px-3 py-1.5 text-[14px] font-medium text-white">{t("track.start")}</button>
           ) : null}
           {model.playback ? (
             <>
@@ -616,7 +739,7 @@ export function TrackingHeader({ model, onExit }: { model: TrackingModel; onExit
               </label>
             </>
           ) : null}
-          <button type="button" onClick={onExit} className="rounded-full bg-white px-3 py-1.5 text-[14px] text-ink ring-1 ring-black/10">{t("track.back")}</button>
+          <button type="button" onClick={onExit} className="rounded-full bg-white px-3 py-1.5 text-[14px] font-medium text-ink ring-1 ring-black/10">{t("track.back")}</button>
         </div>
       </div>
       <dl className="mt-3 grid grid-cols-4 gap-3 text-center">
@@ -628,23 +751,23 @@ export function TrackingHeader({ model, onExit }: { model: TrackingModel; onExit
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-2xl bg-white px-3 py-2 shadow-sm shadow-black/[0.04]">
             <dt className="text-[15px] text-muted">{label}</dt>
-            <dd className="mt-1 text-[32px] font-semibold leading-none tabular-nums text-ink">{value}</dd>
+            <dd className="mt-1 text-[32px] font-bold leading-none tabular-nums text-ink">{value}</dd>
           </div>
         ))}
       </dl>
       <div className="mt-3 flex min-h-[5.25rem] items-center gap-3">
-        <StageIcon key={`${headline.icon}:${headline.text}`} name={headline.icon} paused={model.motionPaused} />
-        <LiveMessage text={headline.text} />
+        <StageIcon key={`${headline.icon}:${headline.text}`} name={headline.icon} paused={model.motionPaused || stage === "completed"} />
+        <LiveMessage text={headline.text} ids={model.currentAsset ? [displayAssetId(model.currentAsset.asset_id)] : []} />
       </div>
-      <ol className="mt-3 grid grid-cols-5 gap-3">
-        {STAGE_KEYS.map((key, index) => {
+      <ol className={`mt-3 grid gap-3 ${circuitTrack ? "grid-cols-4" : "grid-cols-5"}`}>
+        {stageKeys.map((key, index) => {
           const label = t(key);
-          const state = barState(index, stage);
+          const state = barState(index, stage, stageValues);
           const pulsing = state === "active";
           return (
             <li key={label} className="min-w-0">
               <span data-state={state} className={`inspection-capsule ${pulsing && model.motionPaused ? "inspection-motion-paused" : ""}`} />
-              <span className={`mt-2 block text-center text-[18px] font-semibold leading-5 ${state === "pending" ? "text-slate-600" : "text-ink"}`}>
+              <span className={`mt-2 block text-center text-[18px] font-semibold leading-5 ${state === "active" ? "text-red-700" : state === "pending" ? "text-slate-600" : "text-ink"}`}>
                 {state === "done" ? "✓ " : ""}
                 {label}
               </span>
@@ -659,7 +782,7 @@ export function TrackingHeader({ model, onExit }: { model: TrackingModel; onExit
             <path d="M12 8v5l3 2" />
           </svg>
           <div>
-            <p className="text-[16px] font-medium">{t("track.delayTitle", { minutes: delay.delay_minutes ?? 0 })}</p>
+            <p className="text-[16px] font-medium tabular-nums">{t("track.delayTitle", { minutes: delay.delay_minutes ?? 0 })}</p>
             {delay.delay_reason ? <p className="mt-1 text-[15px]">{t("track.reason", { reason: delay.delay_reason })}</p> : null}
           </div>
         </div>
@@ -671,10 +794,10 @@ export function TrackingHeader({ model, onExit }: { model: TrackingModel; onExit
 }
 
 function controlClass(active: boolean) {
-  return `rounded-full px-3 py-1.5 text-[14px] disabled:cursor-default disabled:opacity-40 ${active ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-black/10"}`;
+  return `rounded-full px-3 py-1.5 text-[14px] font-medium disabled:cursor-default disabled:opacity-40 ${active ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-black/10"}`;
 }
 
-function LiveMessage({ text }: { text: string }) {
+function LiveMessage({ text, ids = [] }: { text: string; ids?: string[] }) {
   const reduce = useRef(false);
   const [current, setCurrent] = useState(text);
   const [phase, setPhase] = useState<"shown" | "leave" | "enter">("shown");
@@ -701,8 +824,8 @@ function LiveMessage({ text }: { text: string }) {
     return () => window.clearTimeout(enter);
   }, [phase, current]);
   return (
-    <p className="inspection-message m-0 flex-1 self-center p-0 text-[30px] font-semibold leading-snug text-ink" data-phase={phase} data-tracking-message={current}>
-      {current}
+    <p className="inspection-message m-0 flex-1 self-center p-0 text-[30px] font-bold leading-snug text-ink" data-phase={phase} data-tracking-message={current}>
+      {withMonoIds(current, ids)}
     </p>
   );
 }
@@ -721,58 +844,87 @@ function knownCopy(value: string | null | undefined, t: CopyFn) {
 
 export function TrackingAsset({ model }: { model: TrackingModel }) {
   const { t, lang } = useI18n();
+  const listRef = useRef<HTMLOListElement>(null);
+  const stickRef = useRef(true);
+  const countRef = useRef(0);
   const asset = model.currentAsset;
   const execution = model.current;
-  if (model.reportId) {
-    const reportAsset = model.allRows.find((item) => item.scenario_id === model.reportId) ?? asset;
-    if (reportAsset) {
-      return (
-        <div className="h-full overflow-y-auto rounded-2xl bg-white shadow-sm shadow-black/[0.04]">
-          <ReportCard model={model} asset={reportAsset} onClose={() => model.setReportId(null)} />
-        </div>
-      );
-    }
-  }
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+      stickRef.current = gap < 32;
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [asset?.scenario_id]);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    if (model.activity.length < countRef.current) stickRef.current = true;
+    countRef.current = model.activity.length;
+    if (!stickRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [model.activity]);
   if (!asset || !execution) {
     return <div className="flex h-full items-center rounded-2xl bg-white p-5 text-[16px] text-muted shadow-sm shadow-black/[0.04]">{t("track.empty")}</div>;
   }
+  const live = execution.stage !== "completed";
   const latest = model.activity.length - 1;
+  const assetId = displayAssetId(asset.asset_id);
   return (
-    <div className="flex h-full min-h-0 flex-col rounded-2xl bg-white p-4 shadow-sm shadow-black/[0.04]">
-      <p className="text-[14px] font-medium text-muted">{execution.stage === "completed" ? t("track.completedCard") : t("track.inProgressCard")}</p>
-      <h3 className="mt-1 font-mono text-[22px] font-semibold leading-none text-ink">{displayAssetId(asset.asset_id)}</h3>
-      <p className="mt-2 text-[15px] text-ink">{knownCopy(model.assignee, t)}</p>
-      <p className="text-[15px] font-medium text-ink">{stageLabel(execution.stage, t)}</p>
-      <div className="mt-2 flex flex-wrap gap-1">
-        <SafetyStatusBadge grade={asset.safety_grade} />
-        <AnomalyTypeBadge predictedClass={asset.predicted_class} />
-        <InspectionPriorityBadge priority={asset.inspection_priority} />
+    <div className="flex h-full min-h-0 flex-col rounded-2xl bg-white p-3 shadow-sm shadow-black/[0.04]">
+      <div className="flex shrink-0 items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className={`text-[13px] font-medium leading-4 ${live ? "text-red-700" : "text-muted"}`}>{live ? t("track.inProgressCard") : t("track.completedCard")}</p>
+          <h3 className="mt-1 font-mono text-[18px] font-semibold leading-none text-ink">{assetId}</h3>
+          <p className="mt-1.5 text-[13px] leading-4 text-ink">{knownCopy(model.assignee, t)}</p>
+          <p className={`text-[13px] font-medium leading-4 ${live ? "text-red-700" : "text-ink"}`}>{stageLabel(execution.stage, t)}</p>
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            <SafetyStatusBadge grade={asset.safety_grade} />
+            {asset.asset_type === "circuit" ? (
+              asset.queue === "urgent" ? <span className="inline-flex rounded-md bg-red-50 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-red-800">{t("plan.immediate")}</span> : <InspectionPriorityBadge priority={asset.inspection_priority} />
+            ) : (
+              <>
+                <AnomalyTypeBadge predictedClass={asset.predicted_class} />
+                {asset.queue === "urgent" ? <span className="inline-flex rounded-md bg-red-50 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-red-800">{t("plan.immediate")}</span> : <InspectionPriorityBadge priority={asset.inspection_priority} />}
+              </>
+            )}
+          </div>
+          {asset.asset_type === "circuit" && electricalAlarmLabels(asset, t).length > 0 ? <p className="mt-1.5 text-[13px] leading-4 text-ink">{electricalAlarmLabels(asset, t).join(" · ")}</p> : null}
+        </div>
+        {asset.asset_type !== "circuit" && asset.thermal_image_url ? (
+          <div className="tracking-thermal">
+            <ThermalPreview imageUrl={asset.thermal_image_url} label={assetId} compact />
+          </div>
+        ) : null}
       </div>
-      {asset.asset_type !== "circuit" && asset.thermal_image_url ? (
-        <div className="mt-3"><ThermalPreview imageUrl={asset.thermal_image_url} label={displayAssetId(asset.asset_id)} compact /></div>
-      ) : null}
-      <p className="mt-3 text-[15px] leading-6 text-ink">{viewStatus(model, t).text}</p>
-      {execution.delay_minutes != null && execution.stage !== "completed" ? (
-        <p className="mt-1 text-[14px] text-amber-900">
-          {t("track.delayTitle", { minutes: execution.delay_minutes })}
-          {execution.delay_reason ? ` ${t("track.reason", { reason: execution.delay_reason })}` : ""}
-        </p>
-      ) : null}
-      {execution.stage === "completed" ? <p className="mt-1 text-[13px] text-muted">{t("track.disclaimer")}</p> : null}
-      {execution.report_registered_at ? (
-        <button type="button" onClick={() => model.setReportId(asset.scenario_id)} className="mt-3 w-fit rounded-full bg-ink px-3 py-1.5 text-[14px] text-white">{t("track.viewReport")}</button>
-      ) : null}
-      <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
-        <p className="text-[14px] font-medium text-ink">{t("track.activity")}</p>
-        <ol className="mt-2 space-y-0">
+      <div className="mt-2 min-h-[5.25rem] shrink-0">
+        <p className="text-[14px] leading-5 text-ink">{withMonoIds(viewStatus(model, t).text, [assetId])}</p>
+        {execution.delay_minutes != null && execution.stage !== "completed" ? (
+          <p className="mt-1 text-[13px] leading-4 tabular-nums text-amber-900">
+            {t("track.delayTitle", { minutes: execution.delay_minutes })}
+            {execution.delay_reason ? ` ${t("track.reason", { reason: execution.delay_reason })}` : ""}
+          </p>
+        ) : null}
+        {execution.stage === "completed" ? <p className="mt-1 text-[13px] leading-4 text-muted">{t("track.disclaimer")}</p> : null}
+        {execution.report_registered_at ? (
+          <button type="button" onClick={() => model.setReportId(asset.scenario_id)} className="mt-2 w-fit rounded-full bg-ink px-3 py-1.5 text-[14px] text-white">{t("track.viewReport")}</button>
+        ) : null}
+      </div>
+      <div className="mt-2 flex min-h-[10.5rem] flex-1 flex-col">
+        <p className="shrink-0 text-[14px] font-medium text-ink">{t("track.activity")}</p>
+        <ol ref={listRef} className="mt-1.5 min-h-0 flex-1 overflow-y-auto pr-1">
           {model.activity.map((event, index) => {
             const copy = activityCopy(event, model.activity, t);
+            const current = live && index === latest;
             return (
-              <li key={`${event.at}-${event.kind}-${event.message}`} className="inspection-event-in relative pb-3 pl-5">
-                <span className={`absolute left-0 top-1.5 h-2.5 w-2.5 rounded-full ${index === latest ? "bg-ink" : "bg-slate-300"}`} />
+              <li key={`${event.at}-${event.kind}-${event.message}`} className="inspection-event-in relative pb-3 pl-5" data-activity-current={current ? "true" : "false"}>
+                <span className={`absolute left-0 top-1.5 h-2.5 w-2.5 rounded-full ${current ? "bg-red-600" : "bg-slate-300"}`} />
                 {index < latest ? <span className="absolute left-[4px] top-4 h-[calc(100%-4px)] w-px bg-black/10" /> : null}
-                <p className="text-[12px] leading-4 text-muted">{formatStamp(event.at, lang)} · {copy.label}</p>
-                <p className={`text-[15px] leading-5 ${index === latest ? "font-medium text-ink" : "text-ink"}`}>{copy.text}</p>
+                <p className={`text-[12px] leading-4 ${current ? "text-red-700" : "text-muted"}`}>{formatStamp(event.at, lang)} · {copy.label}</p>
+                <p className={`text-[14px] leading-5 ${current ? "font-medium text-red-700" : "text-ink"}`}>{withMonoIds(copy.text, [event.assetId])}</p>
               </li>
             );
           })}
@@ -782,12 +934,35 @@ export function TrackingAsset({ model }: { model: TrackingModel }) {
   );
 }
 
-export function TrackingManagement({ model }: { model: TrackingModel }) {
+function inspectionFinished(model: TrackingModel) {
+  const complete = model.counts.total > 0 && model.counts.done === model.counts.total;
+  if (!complete || model.demo) return false;
+  if (model.playback) return !model.playing && model.activity.length > 0;
+  return true;
+}
+
+function followUpCandidates(model: TrackingModel) {
+  if (!inspectionFinished(model)) return [];
+  return model.allRows.filter((item) => {
+    const execution = model.executionFor(item.scenario_id);
+    const task = model.tasks.find((entry) => entry.scenario_id === item.scenario_id);
+    const openTask = Boolean(task && (task.status === "todo" || task.status === "in_progress"));
+    const incomplete = !execution || execution.stage !== "completed";
+    const needsDiagnosis = Boolean(execution?.field_follow_up) && (item.queue === "review" || item.queue === "urgent");
+    return incomplete || openTask || needsDiagnosis;
+  });
+}
+
+export function TrackingManagement({ model, onOpenDraft }: { model: TrackingModel; onOpenDraft?: (session: InspectionSession) => void }) {
   const { t } = useI18n();
+  const [drafting, setDrafting] = useState(false);
+  const [draftError, setDraftError] = useState(false);
+  const finished = inspectionFinished(model);
+  const candidates = followUpCandidates(model);
   const editing = model.editingId ? model.allRows.find((item) => item.scenario_id === model.editingId) ?? null : null;
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-sm shadow-black/[0.04]">
-      <h3 className="text-[20px] font-semibold text-ink">{t("track.manage")}</h3>
+    <section data-track-order={model.allRows.map((item) => item.scenario_id).join(",")} className="rounded-2xl bg-white p-4 shadow-sm shadow-black/[0.04]">
+      <h3 className="text-[20px] font-bold text-ink">{t("track.manage")}</h3>
       <div className="mt-2 flex flex-wrap gap-1">
         {([
           ["all", "track.filter.all"],
@@ -822,21 +997,21 @@ export function TrackingManagement({ model }: { model: TrackingModel }) {
               const execution = model.executionFor(item.scenario_id);
               const task = model.tasks.find((entry) => entry.scenario_id === item.scenario_id) ?? null;
               return (
-                <tr key={item.scenario_id} className="border-t border-black/[0.05]">
-                  <td className="py-2 pr-2">{displayAssetId(item.asset_id)}</td>
-                  <td className="py-2 pr-2">{item.predicted_class ?? "—"}</td>
+                <tr key={item.scenario_id} data-track-asset={item.scenario_id} className="border-t border-black/[0.05]">
+                  <td className="py-2 pr-2 font-mono">{displayAssetId(item.asset_id)}</td>
+                  <td className="py-2 pr-2">{item.asset_type === "circuit" ? electricalAlarmLabels(item, t).join(" · ") || t("anomaly.none") : item.predicted_class ?? "—"}</td>
                   <td className="py-2 pr-2">{item.safety_grade}</td>
-                  <td className="py-2 pr-2">{item.inspection_priority ? t(`priority.${item.inspection_priority}`) : t("priority.NA")}</td>
-                  <td className="py-2 pr-2">{item.rank ?? "—"}</td>
+                  <td className="py-2 pr-2">{item.queue === "urgent" ? t("plan.immediate") : item.inspection_priority ? t(`priority.${item.inspection_priority}`) : t("priority.NA")}</td>
+                  <td className="py-2 pr-2 tabular-nums">{item.rank ?? "—"}</td>
                   <td className="py-2 pr-2">{knownCopy(model.assignee, t)}</td>
                   <td className="py-2 pr-2">{execution ? stageLabel(execution.stage, t) : t("track.status.waiting")}</td>
                   <td className="py-2">
                     <div className="flex flex-wrap gap-1">
                       {execution?.report_registered_at ? (
-                        <button type="button" className="rounded-full px-3 py-1.5 text-[14px] ring-1 ring-black/10" onClick={() => model.setReportId(item.scenario_id)}>{t("track.viewReport")}</button>
+                        <button type="button" className="rounded-full px-3 py-1.5 text-[14px] font-medium ring-1 ring-black/10" onClick={() => model.setReportId(item.scenario_id)}>{t("track.viewReport")}</button>
                       ) : null}
                       {!model.playback ? (
-                        <button type="button" className="rounded-full px-3 py-1.5 text-[14px] ring-1 ring-black/10" onClick={() => model.setEditingId(item.scenario_id)}>{t("track.record")}</button>
+                        <button type="button" className="rounded-full px-3 py-1.5 text-[14px] font-medium ring-1 ring-black/10" onClick={() => model.setEditingId(item.scenario_id)}>{t("track.record")}</button>
                       ) : null}
                       {task ? (
                         <select aria-label={t("track.followLabel", { id: displayAssetId(item.asset_id) })} value={task.status} onChange={(event) => void model.setTaskStatus(task, event.target.value as FollowUpTask["status"])} className="rounded-full border border-black/10 px-2 py-1.5 text-[14px]">
@@ -854,42 +1029,150 @@ export function TrackingManagement({ model }: { model: TrackingModel }) {
           </tbody>
         </table>
       </div>
+      {finished ? (
+        <div className="mt-4 rounded-lg border border-black/[0.06] bg-[#f7f7f5] p-3" data-follow-up={candidates.length > 0 ? "ready" : "none"}>
+          <h4 className="text-sm font-bold text-ink">{t("follow.propose")}</h4>
+          <p className="mt-1 text-sm text-ink">{t("follow.body")}</p>
+          {candidates.length === 0 ? <p className="mt-2 text-sm text-muted">{t("follow.none")}</p> : (
+            <ul className="mt-2 space-y-1 text-sm">
+              {candidates.map((item) => (
+                <li key={item.scenario_id} className="font-mono text-ink">{displayAssetId(item.asset_id)}</li>
+              ))}
+            </ul>
+          )}
+          {draftError ? <p className="mt-2 text-sm text-red-700">{t("follow.error")}</p> : null}
+          {candidates.length > 0 && model.session && onOpenDraft ? (
+            <button
+              type="button"
+              disabled={drafting}
+              onClick={() => {
+                if (!model.session || !onOpenDraft) return;
+                setDrafting(true);
+                setDraftError(false);
+                void createFollowUpDraft(model.session.session_id, candidates.map((item) => item.scenario_id))
+                  .then((draft) => onOpenDraft(draft))
+                  .catch(() => {
+                    setDraftError(true);
+                    setDrafting(false);
+                  });
+              }}
+              className="mt-3 rounded bg-ink px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {drafting ? t("follow.creating") : t("follow.create")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {editing ? <FieldResultForm model={model} asset={editing} /> : null}
+      {model.reportId ? <ResultsModal model={model} onClose={() => model.setReportId(null)} /> : null}
     </section>
   );
 }
 
-function ReportCard({ model, asset, onClose }: { model: TrackingModel; asset: WorklistItem; onClose: () => void }) {
+function storedWork(execution: FieldExecution | null, t: CopyFn) {
+  const findings = knownCopy(execution?.findings_note, t).trim();
+  const action = knownCopy(execution?.action_taken, t).trim();
+  return [findings, action].filter(Boolean).join("\n");
+}
+
+function ResultsModal({ model, onClose }: { model: TrackingModel; onClose: () => void }) {
   const { t, lang } = useI18n();
-  const execution = model.executionFor(asset.scenario_id);
-  const instruction = model.instruction(asset.scenario_id);
-  const related = model.tasks.filter((task) => task.scenario_id === asset.scenario_id);
-  const fieldClass = model.playback ? execution?.virtual_class : asset.field_confirmation?.user_class;
+  const asset = model.allRows.find((item) => item.scenario_id === model.reportId) ?? null;
+  const execution = asset ? model.executionFor(asset.scenario_id) : null;
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  if (!asset || !execution) return null;
+  const completed = execution.stage === "completed";
+  const circuit = asset.asset_type === "circuit";
+  const fieldClass = model.playback ? execution.virtual_class : asset.field_confirmation?.user_class;
+  const work = storedWork(execution, t);
+  const ai = asset.predicted_class
+    ? `${asset.predicted_class} · ${formatConfidence(asset.top1_prob)}`
+    : "—";
   return (
-    <div className="rounded-lg border border-black/[0.06] bg-white p-4 text-sm" data-report-id={`rpt_${execution?.session_id ?? "demo"}_${asset.scenario_id}`}>
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="text-lg font-medium text-ink">{displayAssetId(asset.asset_id)}</h3>
-        <button type="button" onClick={onClose} className="text-xs text-muted">{t("track.report.close")}</button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="inspection-results-title">
+      <div className="results-modal-backdrop absolute inset-0 bg-ink/45" />
+      <div className="results-modal relative flex max-h-[min(48rem,calc(100dvh-2rem))] w-[min(34rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl bg-white text-ink shadow-sm shadow-black/10" data-report-id={`rpt_${execution.session_id || "demo"}_${asset.scenario_id}`}>
+        <div className="flex items-start justify-between gap-3 px-5 pt-5">
+          <div className="min-w-0">
+            <p id="inspection-results-title" className="text-[13px] font-medium text-muted">{t("track.results.title")}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <h3 className="font-mono text-[22px] font-semibold leading-none">{displayAssetId(asset.asset_id)}</h3>
+              <span className={`inline-flex items-center gap-1 text-[14px] font-medium ${completed ? "text-emerald-700" : "text-ink"}`}>
+                {completed ? (
+                  <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                    <circle cx="8" cy="8" r="6.25" />
+                    <path d="M5 8.2 7 10.1 11 6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                ) : null}
+                {stageLabel(execution.stage, t)}
+              </span>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} aria-label={t("track.report.close")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted hover:bg-black/[0.04]">
+            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+              <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <dl className="space-y-3 text-[15px]">
+            <div>
+              <dt className="text-[13px] text-muted">{t("track.results.site")}</dt>
+              <dd>{model.siteName}</dd>
+            </div>
+            <div>
+              <dt className="text-[13px] text-muted">{t("track.results.assignee")}</dt>
+              <dd>{knownCopy(model.assignee, t) || "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-[13px] text-muted">{t("track.results.completed")}</dt>
+              <dd className="tabular-nums">{execution.completed_at ? formatStamp(execution.completed_at, lang, "datetime") : "—"}</dd>
+            </div>
+            {circuit ? (
+              <div>
+                <dt className="text-[13px] text-muted">{t("detail.electrical")}</dt>
+                <dd>{electricalAlarmLabels(asset, t).join(" · ") || "—"}</dd>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <dt className="text-[13px] text-muted">{t("track.results.ai")}</dt>
+                  <dd className="tabular-nums">{ai}</dd>
+                </div>
+                <div>
+                  <dt className="text-[13px] text-muted">{t("track.results.field")}</dt>
+                  <dd>{fieldClass || "—"}</dd>
+                </div>
+              </>
+            )}
+            <div>
+              <dt className="text-[13px] text-muted">{t("track.results.work")}</dt>
+              <dd className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 leading-6">{work || "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-[13px] text-muted">{t("track.results.notes")}</dt>
+              <dd className="mt-1 rounded-lg bg-slate-50 px-3 py-2 leading-6 text-muted">{t("track.results.noNotes")}</dd>
+            </div>
+            <div>
+              <dt className="text-[13px] text-muted">{t("track.results.follow")}</dt>
+              <dd className={execution.field_follow_up ? "font-medium text-orange-700" : ""}>
+                {execution.field_follow_up ? t("track.results.followYes") : t("track.results.followNo")}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-4 text-[12px] leading-5 text-muted">{t("track.disclaimer")}</p>
+          {model.playback ? <p className="mt-2 text-[12px] text-muted">{t("track.results.simulated")}</p> : null}
+        </div>
+        <div className="flex justify-end px-5 pb-5">
+          <button type="button" onClick={onClose} className="rounded-full bg-ink px-4 py-1.5 text-[14px] font-medium text-white">{t("track.report.close")}</button>
+        </div>
       </div>
-      <p className="text-muted">{knownCopy(model.assignee, t)}</p>
-      {asset.asset_type !== "circuit" && asset.thermal_image_url ? <div className="mt-2"><ThermalPreview imageUrl={asset.thermal_image_url} label={displayAssetId(asset.asset_id)} compact /></div> : null}
-      <dl className="mt-3 space-y-1">
-        <div>{t("track.report.started", { time: execution?.started_at ? formatStamp(execution.started_at, lang, "datetime") : "—" })}</div>
-        <div>{t("track.report.completed", { time: execution?.completed_at ? formatStamp(execution.completed_at, lang, "datetime") : "—" })}</div>
-        <div>{t("track.report.ai", { cls: asset.predicted_class ?? "—", conf: formatConfidence(asset.top1_prob), cp: cpLabel(asset.cp_status, t), candidates: asset.candidate_set.join(" / ") || "—" })}</div>
-        <div>{t("track.report.request", { note: instruction.request_note || "—" })}</div>
-        <div>{t("track.report.field", { value: fieldClass || "—" })}{model.playback && fieldClass ? ` · ${t("track.report.simulated")}` : ""}</div>
-        <div>{t("track.report.action", { value: knownCopy(execution?.action_taken, t) || "—" })}</div>
-        <div>{t("track.report.note", { note: instruction.manager_note || "—" })}</div>
-        <div>{t("track.report.follow", { value: execution?.field_follow_up ? t("track.report.followRequired") : "—" })}</div>
-      </dl>
-      <p className="mt-2 text-[13px] text-muted">{t("track.disclaimer")}</p>
-      <div className="mt-3 space-y-1">
-        {related.map((task) => (
-          <p key={task.task_id}>{knownCopy(task.title, t)} · {task.detail ? `${knownCopy(task.detail, t)} · ` : ""}{t(`work.${task.status}`)} · {knownCopy(task.assignee, t) || "—"}</p>
-        ))}
-      </div>
-      {execution?.field_follow_up && !model.playback ? <FollowUpCreate model={model} scenarioId={asset.scenario_id} /> : null}
     </div>
   );
 }
@@ -913,7 +1196,7 @@ function FollowUpCreate({ model, scenarioId }: { model: TrackingModel; scenarioI
     >
       <label className="text-xs">{t("track.follow.title")}<input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t("track.demo.followTitle")} className="mt-1 block rounded border border-black/10 px-2 py-1 text-sm" /></label>
       <label className="text-xs">{t("track.follow.due")}<input type="date" value={due} onChange={(event) => setDue(event.target.value)} className="mt-1 block rounded border border-black/10 px-2 py-1 text-sm" /></label>
-      <button type="submit" className="rounded bg-ink px-2 py-1 text-xs text-white">{t("track.follow.create")}</button>
+      <button type="submit" className="rounded bg-ink px-2 py-1 text-xs font-medium text-white">{t("track.follow.create")}</button>
     </form>
   );
 }
@@ -929,7 +1212,9 @@ function FieldResultForm({ model, asset }: { model: TrackingModel; asset: Workli
   const [follow, setFollow] = useState(existing?.field_follow_up ?? false);
   const [report, setReport] = useState(Boolean(existing?.report_registered_at));
   const [userClass, setUserClass] = useState("");
-  const [workStatus, setWorkStatus] = useState<WorkStatus | "">( "");
+  const [workStatus, setWorkStatus] = useState<WorkStatus | "">("");
+  const circuit = asset.asset_type === "circuit";
+  const stages = circuit ? CIRCUIT_STAGES : STAGES;
   return (
     <form
       className="mt-4 space-y-2 border-t border-black/[0.06] pt-3 text-sm"
@@ -943,15 +1228,15 @@ function FieldResultForm({ model, asset }: { model: TrackingModel; asset: Workli
           action_taken: action,
           field_follow_up: follow,
           register_report: report && stage === "completed",
-          user_class: userClass,
-          work_status: workStatus || null,
+          user_class: circuit ? "" : userClass,
+          work_status: circuit ? null : workStatus || null,
         });
       }}
     >
-      <p className="font-medium">{t("track.form.result", { id: displayAssetId(asset.asset_id) })}</p>
+      <p className="font-medium">{withMonoIds(t("track.form.result", { id: displayAssetId(asset.asset_id) }), [displayAssetId(asset.asset_id)])}</p>
       <label className="block">{t("track.form.stage")}
         <select value={stage} onChange={(event) => setStage(event.target.value as ExecutionStage)} className="mt-1 rounded border border-black/10 px-2 py-1">
-          {STAGES.map((item) => <option key={item} value={item}>{stageLabel(item, t)}</option>)}
+          {stages.map((item) => <option key={item} value={item}>{stageLabel(item, t)}</option>)}
         </select>
       </label>
       <label className="block">{t("track.form.delayMin")}<input value={delay} onChange={(event) => setDelay(event.target.value)} className="mt-1 w-24 rounded border border-black/10 px-2 py-1" /></label>
@@ -960,18 +1245,22 @@ function FieldResultForm({ model, asset }: { model: TrackingModel; asset: Workli
       <label className="block">{t("track.form.action")}<input value={action} onChange={(event) => setAction(event.target.value)} className="mt-1 w-full rounded border border-black/10 px-2 py-1" /></label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} />{t("track.form.extra")}</label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={report} onChange={(event) => setReport(event.target.checked)} disabled={stage !== "completed"} />{t("track.form.register")}</label>
-      <label className="block">{t("track.form.class")}<input value={userClass} onChange={(event) => setUserClass(event.target.value)} className="mt-1 w-full rounded border border-black/10 px-2 py-1" /></label>
-      <label className="block">{t("track.form.work")}
-        <select value={workStatus} onChange={(event) => setWorkStatus(event.target.value as WorkStatus | "")} className="mt-1 rounded border border-black/10 px-2 py-1">
-          <option value="">{t("track.form.workKeep")}</option>
-          <option value="todo">{t("work.todo")}</option>
-          <option value="in_progress">{t("work.in_progress")}</option>
-          <option value="done">{t("work.done")}</option>
-          <option value="cancelled">{t("work.cancelled")}</option>
-        </select>
-      </label>
+      {circuit ? null : (
+        <label className="block">{t("track.form.class")}<input value={userClass} onChange={(event) => setUserClass(event.target.value)} className="mt-1 w-full rounded border border-black/10 px-2 py-1" /></label>
+      )}
+      {circuit ? null : (
+        <label className="block">{t("track.form.work")}
+          <select value={workStatus} onChange={(event) => setWorkStatus(event.target.value as WorkStatus | "")} className="mt-1 rounded border border-black/10 px-2 py-1">
+            <option value="">{t("track.form.workKeep")}</option>
+            <option value="todo">{t("work.todo")}</option>
+            <option value="in_progress">{t("work.in_progress")}</option>
+            <option value="done">{t("work.done")}</option>
+            <option value="cancelled">{t("work.cancelled")}</option>
+          </select>
+        </label>
+      )}
       <p className="text-xs text-muted">{t("track.report.policy")}</p>
-      <button type="submit" className="rounded bg-ink px-3 py-1.5 text-sm text-white">{t("track.form.save")}</button>
+      <button type="submit" className="rounded bg-ink px-3 py-1.5 text-sm font-medium text-white">{t("track.form.save")}</button>
     </form>
   );
 }

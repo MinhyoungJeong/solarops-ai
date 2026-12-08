@@ -52,7 +52,7 @@ export function ThermalPreview({
     <div className={`overflow-hidden rounded-md border border-black/[0.06] bg-black ${className}`}>
       <div className="flex items-center justify-between px-4 py-2.5 text-sm text-white/70">
         <span>{t("thermal.caption")}</span>
-        <span>{label ?? panel?.id ?? t("thermal.caption")}</span>
+        <span className={label || panel?.id ? "font-mono" : undefined}>{label ?? panel?.id ?? t("thermal.caption")}</span>
       </div>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img

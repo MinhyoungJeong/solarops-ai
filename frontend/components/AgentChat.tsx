@@ -77,7 +77,7 @@ export function AgentChat() {
             <p className="text-xs uppercase tracking-[0.16em] text-muted">
               {t("agent.kicker")}
             </p>
-            <h1 className="mt-1 text-xl text-ink">{t("agent.title")}</h1>
+            <h1 className="mt-1 text-xl font-bold text-ink">{t("agent.title")}</h1>
           </div>
           <SimulatedBadge />
         </div>

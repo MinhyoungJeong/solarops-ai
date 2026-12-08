@@ -393,7 +393,7 @@ export function datasetLines(asset: WorklistItem, t: CopyFn = koCopy) {
   return lines;
 }
 
-export function evidenceLimitations(asset: WorklistItem, t: CopyFn = koCopy) {
+export function evidenceLimitations(asset: WorklistItem, t: CopyFn = koCopy, locationKnown = false) {
   const lines: string[] = [];
   const status = cp(asset);
   if (status === "single") lines.push(t("evidence.single"));
@@ -410,6 +410,8 @@ export function evidenceLimitations(asset: WorklistItem, t: CopyFn = koCopy) {
     lines.push(t("evidence.policy"));
     lines.push(t("evidence.ism"));
   }
+  lines.push(...visibleLimitations(asset, locationKnown, t));
+  if (asset.asset_type !== "panel" && asset.safety_grade === "A") lines.push(t("map.circuitNote"));
   return lines;
 }
 

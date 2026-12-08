@@ -14,7 +14,7 @@ export default function LoginPage() {
           <p className="text-xs uppercase tracking-[0.22em] text-muted">
             {t("login.kicker")}
           </p>
-          <h1 className="mt-6 font-display text-5xl leading-[1.1] text-ink">
+          <h1 className="mt-6 font-display text-5xl font-bold leading-[1.1] text-ink">
             {t("login.title1")}
             <br />
             {t("login.title2")}

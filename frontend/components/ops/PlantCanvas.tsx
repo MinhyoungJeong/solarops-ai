@@ -12,6 +12,8 @@ import type { WeatherCondition } from "@/lib/weather-types";
 import { useI18n } from "@/lib/i18n";
 import { composeLook } from "@/lib/weather-look";
 import { makeForestTexture, makeMountainLayers } from "@/lib/mountain-terrain";
+import { InspectionHammer } from "@/components/ops/InspectionHammer";
+import { InspectionRouteLayer, type InspectionRoute } from "@/components/ops/InspectionRoute";
 import { WeatherEnvironment } from "@/components/ops/WeatherEnvironment";
 import {
   PANEL_D,
@@ -24,23 +26,19 @@ import {
   type PropBox,
 } from "@/lib/plant-geometry";
 
-function matchesFilter(asset: WorklistItem | undefined, filter: GradeFilter) {
-  if (filter === "all") return true;
-  if (!asset) return false;
-  if (filter === "review") {
-    return asset.cp_status === "top2" || asset.cp_status === "uncertain" || asset.in_needs_review;
-  }
-  return asset.safety_grade === filter;
+function isTaskPanel(asset: WorklistItem | undefined): asset is WorklistItem {
+  return Boolean(
+    asset &&
+      asset.asset_type !== "circuit" &&
+      (asset.queue === "urgent" || asset.queue === "inspection" || asset.queue === "review"),
+  );
 }
 
-function overlayTone(asset: WorklistItem | undefined) {
-  if (!asset || asset.safety_grade === "A") return null;
-  const review =
-    asset.cp_status === "top2" || asset.cp_status === "uncertain" || asset.in_needs_review;
-  if (review) return { color: "#eab308", mark: "?", pulse: true, glow: 0.28 };
-  if (asset.safety_grade === "B") return { color: "#e07a20", mark: "B", pulse: true, glow: 0.32 };
-  if (asset.safety_grade === "C") return { color: "#ca8a04", mark: "C", pulse: false, glow: 0.12 };
-  return null;
+function gradeColor(asset: WorklistItem) {
+  if (asset.safety_grade === "A") return "#dc2626";
+  if (asset.safety_grade === "B") return "#e07a20";
+  if (asset.safety_grade === "C") return "#ca8a04";
+  return "#64748b";
 }
 
 function prefersReducedMotion() {
@@ -249,37 +247,56 @@ function PanelField({
 function HazardLayer({
   cells,
   assets,
-  filter,
+  route,
   selectedId,
   onSelect,
+  motionPaused,
 }: {
   cells: LayoutModule[];
   assets: Map<string, WorklistItem>;
-  filter: GradeFilter;
+  route: InspectionRoute | null;
   selectedId: string | null;
   onSelect: (scenarioId: string) => void;
+  motionPaused: boolean;
 }) {
   const reduce = prefersReducedMotion();
   const pulse = useRef(0.5);
   useFrame(({ clock }) => {
     pulse.current = reduce ? 0.55 : 0.42 + Math.sin(clock.elapsedTime * 1.5) * 0.22;
   });
+  const completed = new Set(route?.completedIds ?? []);
+  const markers = route
+    ? route.order.flatMap((id, index) => {
+        const cell = cells.find((item) => item.scenarioId === id);
+        const asset = assets.get(id);
+        if (!cell || !asset || asset.asset_type === "circuit") return [];
+        return [{ cell, asset, label: String(index + 1), current: route.currentId === id, done: completed.has(id) }];
+      })
+    : cells.flatMap((cell) => {
+        const asset = cell.scenarioId ? assets.get(cell.scenarioId) : undefined;
+        if (!cell.scenarioId || !isTaskPanel(asset)) return [];
+        return [{ cell, asset, label: "!", current: false, done: false }];
+      });
 
   return (
     <>
-      {cells.map((cell) => {
-        const asset = assets.get(cell.scenarioId ?? "");
-        if (!matchesFilter(asset, filter)) return null;
-        const tone = overlayTone(asset);
-        if (!tone || !cell.scenarioId) return null;
+      {markers.map(({ cell, asset, label, current, done }) => {
         const selected = selectedId === cell.scenarioId;
+        const severe = asset.safety_grade === "A" || asset.safety_grade === "B";
+        const pulseClass = current
+          ? `ops-pulse-live${motionPaused ? " inspection-motion-paused" : ""}`
+          : !route && !reduce && severe
+            ? asset.safety_grade === "A"
+              ? "ops-pulse"
+              : "ops-pulse-amber"
+            : "";
         return (
           <group key={cell.layoutId}>
             <HazardMesh
               cell={cell}
-              color={tone.color}
-              selected={selected}
-              glow={tone.glow}
+              color={gradeColor(asset)}
+              selected={selected || current}
+              glow={current ? 0.48 : severe ? 0.32 : 0.12}
               pulseRef={pulse}
               onSelect={() => onSelect(cell.scenarioId!)}
             />
@@ -292,12 +309,23 @@ function HazardLayer({
               <button
                 type="button"
                 onClick={() => onSelect(cell.scenarioId!)}
-                className={`grid h-8 w-8 place-items-center rounded-full text-xs font-semibold text-white shadow ${
-                  selected ? "ring-2 ring-white" : ""
-                } ${!reduce && tone.pulse ? (tone.mark === "?" ? "ops-pulse-gold" : "ops-pulse-amber") : ""}`}
-                style={{ background: tone.color }}
+                data-map-marker={cell.scenarioId}
+                data-marker-label={label}
+                data-marker-current={current ? "true" : "false"}
+                data-marker-done={done ? "true" : "false"}
+                className={`relative grid h-8 min-w-8 place-items-center rounded-full px-1 text-xs font-semibold text-white shadow ${
+                  current ? "ring-2 ring-red-500" : selected ? "ring-2 ring-white" : ""
+                } ${pulseClass}`}
+                style={{ background: gradeColor(asset) }}
               >
-                {tone.mark}
+                {label}
+                {done ? (
+                  <span data-inspection-check="true" className="absolute -right-1 -top-1 grid h-3.5 w-3.5 place-items-center rounded-full bg-emerald-500 text-white ring-1 ring-white">
+                    <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                      <path d="M2.2 6.2 4.7 8.7 9.8 3.4" />
+                    </svg>
+                  </span>
+                ) : null}
               </button>
             </Html>
           </group>
@@ -814,12 +842,8 @@ function InspectionFocus({
       <Html position={[cell.position.x, cell.position.y + 18, cell.position.z]} center zIndexRange={[30, 0]} style={{ pointerEvents: "none" }}>
         <div className={`flex flex-col items-center ${paused ? "inspection-motion-paused" : ""}`} data-inspection-panel={cell.scenarioId} data-inspection-mode={mode}>
           {mode === "panel" ? (
-            <div className="mb-1 grid h-9 w-9 place-items-center rounded-2xl bg-ink/90 text-white shadow-lg ring-2 ring-white">
-              <svg viewBox="0 0 24 24" className="inspection-hammer h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-                <path d="M4 19l6-6" />
-                <path d="M9 14l7-7 3 3-7 7-3-3z" />
-                <path d="M14 5l4 4" />
-              </svg>
+            <div className="mb-1">
+              <InspectionHammer paused={paused} />
             </div>
           ) : null}
           <div className="whitespace-nowrap rounded-full bg-ink/90 px-3 py-1.5 text-[13px] font-semibold text-white shadow-lg ring-2 ring-white">
@@ -851,6 +875,7 @@ function Scene({
   activePanelId,
   inspectionMode,
   motionPaused,
+  route,
 }: {
   siteId: SiteId;
   assets: WorklistItem[];
@@ -868,6 +893,7 @@ function Scene({
   activePanelId: string | null;
   inspectionMode: "accepted" | "panel" | "recording" | null;
   motionPaused: boolean;
+  route: InspectionRoute | null;
 }) {
   const plant = getPlant(siteId);
   const byScenario = useMemo(
@@ -903,10 +929,12 @@ function Scene({
       <HazardLayer
         cells={plant.flagged}
         assets={byScenario}
-        filter={filter}
+        route={route}
         selectedId={selectedId}
         onSelect={onSelect}
+        motionPaused={motionPaused}
       />
+      <InspectionRouteLayer siteId={siteId} route={route} />
       <CircuitRiskRange
         plant={plant}
         assets={byScenario}
@@ -942,6 +970,7 @@ export function PlantCanvas({
   activePanelId = null,
   inspectionMode = null,
   motionPaused = false,
+  route = null,
 }: {
   siteId: SiteId;
   assets: WorklistItem[];
@@ -959,6 +988,7 @@ export function PlantCanvas({
   activePanelId?: string | null;
   inspectionMode?: "accepted" | "panel" | "recording" | null;
   motionPaused?: boolean;
+  route?: InspectionRoute | null;
 }) {
   return (
     <Canvas
@@ -986,6 +1016,7 @@ export function PlantCanvas({
         activePanelId={activePanelId}
         inspectionMode={inspectionMode}
         motionPaused={motionPaused}
+        route={route}
       />
     </Canvas>
   );

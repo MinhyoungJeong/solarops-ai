@@ -13,6 +13,7 @@ from app.safety.inspection_sessions import (
     save_session,
     submit_session,
 )
+from app.safety.planner import draft_follow_up_plan, generate_inspection_plan
 from app.safety.work_status import save_work_status
 from app.safety.scenarios import (
     SCENARIO_TITLES,
@@ -158,6 +159,7 @@ class InspectionSessionPatch(BaseModel):
     drafts: Optional[dict] = None
     weather: Optional[dict] = None
     selected_ids: Optional[List[str]] = None
+    execution_order: Optional[List[str]] = None
     plan_assignee: Optional[str] = None
     instructions: Optional[dict] = None
 
@@ -260,6 +262,36 @@ class FollowUpPatch(BaseModel):
     assignee: Optional[str] = None
     due_at: Optional[str] = None
     detail: Optional[str] = None
+
+
+class PlanGenerateRequest(BaseModel):
+    site_id: str
+    scenario_ids: List[str]
+
+
+class FollowUpDraftRequest(BaseModel):
+    source_session_id: str
+    scenario_ids: List[str]
+
+
+@router.post("/inspection-plans/generate")
+def post_generate_plan(body: PlanGenerateRequest) -> dict:
+    try:
+        return generate_inspection_plan(body.site_id, body.scenario_ids)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Unknown scenario") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/inspection-plans/follow-up")
+def post_follow_up_plan(body: FollowUpDraftRequest) -> dict:
+    try:
+        return draft_follow_up_plan(body.source_session_id, body.scenario_ids)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Unknown inspection session") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.put("/follow-ups/{task_id}")

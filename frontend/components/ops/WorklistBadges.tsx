@@ -75,14 +75,6 @@ const summaryTone: Record<keyof WorklistSummary, string> = {
   excluded: "bg-slate-100 text-slate-600",
 };
 
-const summaryLabel: Record<keyof WorklistSummary, string> = {
-  total: "Total",
-  urgent: "Urgent",
-  inspection: "Inspection",
-  review: "Review",
-  excluded: "Excluded",
-};
-
 export function WorklistSummaryChips({
   summary,
 }: {
@@ -98,13 +90,13 @@ export function WorklistSummaryChips({
   };
   return (
     <div className="flex flex-wrap gap-1">
-      {(Object.keys(summaryLabel) as (keyof WorklistSummary)[]).map((key) => (
+      {(["total", "urgent", "inspection", "review"] as const).map((key) => (
         <span
           key={key}
           className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium leading-4 ${summaryTone[key]}`}
         >
           {t(`summary.${key}`)}
-          <span>{counts[key]}</span>
+          <span>{key === "total" ? counts.urgent + counts.inspection + counts.review : counts[key]}</span>
         </span>
       ))}
     </div>

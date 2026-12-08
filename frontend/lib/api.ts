@@ -1,4 +1,4 @@
-import type { FieldExecution, FollowUpTask, InspectionSession, SessionWeather } from "./inspection-session";
+import type { FieldExecution, FollowUpTask, GeneratedPlan, InspectionSession, SessionWeather } from "./inspection-session";
 import type {
   AgentReply,
   FieldConfirmation,
@@ -114,6 +114,7 @@ export async function saveInspectionSession(session: InspectionSession) {
       drafts: session.drafts,
       weather: session.weather,
       selected_ids: session.selected_ids,
+      execution_order: session.execution_order ?? [],
       plan_assignee: session.plan_assignee,
       instructions: session.instructions,
     }),
@@ -148,6 +149,20 @@ export async function updateFollowUp(taskId: string, body: Partial<Pick<FollowUp
   return apiFetch<FollowUpTask>(`/api/safety/follow-ups/${taskId}`, {
     method: "PUT",
     body: JSON.stringify(body),
+  });
+}
+
+export async function generateInspectionPlan(siteId: string, scenarioIds: string[]) {
+  return apiFetch<GeneratedPlan>("/api/safety/inspection-plans/generate", {
+    method: "POST",
+    body: JSON.stringify({ site_id: siteId, scenario_ids: scenarioIds }),
+  });
+}
+
+export async function createFollowUpDraft(sourceSessionId: string, scenarioIds: string[]) {
+  return apiFetch<InspectionSession>("/api/safety/inspection-plans/follow-up", {
+    method: "POST",
+    body: JSON.stringify({ source_session_id: sourceSessionId, scenario_ids: scenarioIds }),
   });
 }
 

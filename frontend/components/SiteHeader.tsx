@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n-dict";
 import { Logo } from "./Logo";
@@ -12,11 +13,13 @@ type SiteHeaderProps = {
 
 export function SiteHeader({ variant = "marketing" }: SiteHeaderProps) {
   const { t } = useI18n();
+  const pathname = usePathname();
   const links =
     variant === "app"
       ? [
           { href: "/dashboard", label: t("nav.dashboard") },
           { href: "/dashboard/agent", label: t("nav.agent") },
+          { href: "/dashboard/assets", label: t("nav.assets") },
         ]
       : [
           { href: "/dashboard", label: t("nav.detection") },
@@ -28,12 +31,13 @@ export function SiteHeader({ variant = "marketing" }: SiteHeaderProps) {
     <header className="sticky top-0 z-30 shrink-0 bg-charcoal text-white">
       <div className="mx-auto flex h-20 max-w-[1600px] items-center justify-between px-6 sm:px-8">
         <Logo className="text-[1.65rem] leading-none md:text-3xl" />
-        <nav className="hidden items-center gap-10 text-base tracking-wide text-white/80 md:flex">
+        <nav className="hidden items-center gap-10 text-base font-medium tracking-wide text-white/80 md:flex">
           {links.map((link) => (
             <Link
               key={`${link.href}-${link.label}`}
               href={link.href}
-              className="transition-colors hover:text-white"
+              aria-current={variant === "app" && pathname === link.href ? "page" : undefined}
+              className={`transition-colors hover:text-white ${variant === "app" && pathname === link.href ? "text-white" : ""}`}
             >
               {link.label}
             </Link>
@@ -107,7 +111,7 @@ function LanguageButton() {
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm tracking-wide text-white/80 transition-colors hover:text-white"
+        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-medium tracking-wide text-white/80 transition-colors hover:text-white"
       >
         <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
           <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />

@@ -47,13 +47,9 @@ export function HeroWheel() {
       onMouseLeave={() => setActive(null)}
     >
       <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-full shadow-[0_18px_46px_rgba(16,34,61,0.18)]"
-      />
-      <div
         className={`hero-wheel-spin absolute inset-0 max-xl:[contain:paint] ${active !== null ? "is-paused" : ""}`}
       >
-        <div className="absolute inset-0 overflow-hidden rounded-full border border-black/[0.06] bg-card">
+        <div className="absolute inset-0 overflow-hidden rounded-full bg-transparent">
           {slices.map((slice, index) => {
             const start = index * sliceAngle;
             const end = start + sliceAngle;
@@ -73,7 +69,6 @@ export function HeroWheel() {
               />
             );
           })}
-          <div className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)]" />
         </div>
         {slices.map((slice, index) => {
           const angle = index * sliceAngle + sliceAngle / 2;
@@ -86,7 +81,7 @@ export function HeroWheel() {
             <div key={`${slice.label}-label`}>
               <span
                 aria-hidden
-                className={`absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber ring-2 ring-white max-xl:invisible xl:block ${
+                className={`absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber max-xl:invisible xl:block ${
                   dimmed ? "opacity-50" : ""
                 }`}
                 style={{ left: `${markerPoint.x}%`, top: `${markerPoint.y}%` }}
@@ -115,7 +110,7 @@ export function HeroWheel() {
         })}
       </div>
       <div className="pointer-events-none absolute inset-[20%] z-10 grid place-items-center rounded-full bg-[#f7f7f5]">
-        <p className="text-center text-sm font-bold tracking-tight text-ink sm:text-base">
+        <p className="text-center font-mono text-sm font-bold tracking-tight text-ink sm:text-base">
           SolarOps<span className="text-amber">AI</span>
         </p>
       </div>

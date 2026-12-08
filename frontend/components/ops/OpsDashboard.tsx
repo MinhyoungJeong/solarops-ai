@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AssetDetail } from "@/components/ops/AssetDetail";
 import { InspectionFlow } from "@/components/ops/inspection/InspectionFlow";
 import { TrackingAsset, TrackingHeader, TrackingManagement, useTrackingModel } from "@/components/ops/inspection/LiveTracking";
@@ -8,12 +9,13 @@ import { AiDiagnosticReview, RecommendedInspectionWorkflow } from "@/components/
 import { InspectionWorklistPane } from "@/components/ops/PlanTabs";
 import { WorklistSummaryChips } from "@/components/ops/WorklistBadges";
 import { SiteMap } from "@/components/ops/SiteMap";
+import type { InspectionRoute } from "@/components/ops/InspectionRoute";
 import { useSiteWeather } from "@/components/ops/useSiteWeather";
-import { createInspectionSession, getInspectionWorklist, listInspectionSessions, saveInspectionSession } from "@/lib/api";
-import { isPlanned, newerCache, type InspectionSession, type SessionWeather } from "@/lib/inspection-session";
+import { getInspectionSession, getInspectionWorklist, listInspectionSessions, saveInspectionSession } from "@/lib/api";
+import { clearResume, isPlanned, newerCache, peekResume, type InspectionSession } from "@/lib/inspection-session";
 import { formatStamp, useI18n } from "@/lib/i18n";
 import { displayWeatherNumber } from "@/lib/weather-logic";
-import { DEMO_SITES, SITE_SCENARIOS, type GradeFilter, type SiteId } from "@/lib/site-layout";
+import { DEMO_SITES, SITE_SCENARIOS, type SiteId } from "@/lib/site-layout";
 import type { InspectionQueue, InspectionWorklist, WorklistItem } from "@/lib/types";
 
 function allItems(result: InspectionWorklist | null): WorklistItem[] {
@@ -21,10 +23,36 @@ function allItems(result: InspectionWorklist | null): WorklistItem[] {
   return [...result.urgent, ...result.inspection, ...result.review, ...result.excluded];
 }
 
+function approvedRoute(
+  active: boolean,
+  model: {
+    demo: boolean;
+    playback: boolean;
+    playing: boolean;
+    session: { execution_order?: string[] } | null;
+    currentAsset: { scenario_id: string } | null;
+    executionFor: (id: string) => { stage: string } | null;
+    counts: { total: number };
+  },
+): InspectionRoute | null {
+  if (!active || model.demo) return null;
+  const order = model.session?.execution_order ?? [];
+  if (order.length === 0) return null;
+  const completedIds = order.filter((id) => model.executionFor(id)?.stage === "completed");
+  const finished = model.counts.total > 0 && completedIds.length === order.length;
+  return {
+    order,
+    currentId: finished ? null : model.currentAsset?.scenario_id ?? null,
+    completedIds,
+    animate: model.playback && model.playing && !finished,
+    paused: model.playback && !model.playing && !finished,
+  };
+}
+
 export function OpsDashboard() {
   const { t, lang } = useI18n();
+  const router = useRouter();
   const [siteId, setSiteId] = useState<SiteId>("daejeon-a");
-  const [filter, setFilter] = useState<GradeFilter>("all");
   const [queueFilter, setQueueFilter] = useState<"all" | InspectionQueue>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
@@ -32,9 +60,11 @@ export function OpsDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [flow, setFlow] = useState<
     | { screen: "plan"; session: InspectionSession }
-    | { screen: "track"; mode: "live" | "demo"; session: InspectionSession | null }
+    | { screen: "track"; mode: "live" | "demo"; session: InspectionSession | null; autostart?: boolean }
     | null
   >(null);
+  const [loadedSite, setLoadedSite] = useState<SiteId | null>(null);
+  const [pending, setPending] = useState<{ session: InspectionSession; screen: "plan" | "track"; autostart: boolean } | null>(null);
   const [sessions, setSessions] = useState<InspectionSession[]>([]);
   const [flowError, setFlowError] = useState<string | null>(null);
   const weather = useSiteWeather(siteId);
@@ -52,15 +82,17 @@ export function OpsDashboard() {
 
   const load = useCallback(async () => {
     setError(null);
+    setLoadedSite(null);
     try {
       const next = await getInspectionWorklist(scenarioIds);
       setResult(next);
       setSelectedId(null);
+      setLoadedSite(siteId);
     } catch {
       setResult(null);
       setError("dash.error.worklist");
     }
-  }, [scenarioIds]);
+  }, [scenarioIds, siteId]);
 
   const loadSessions = useCallback(() => {
     void listInspectionSessions(siteId)
@@ -76,26 +108,38 @@ export function OpsDashboard() {
     loadSessions();
   }, [loadSessions, flow]);
 
-  function weatherRecord(): SessionWeather {
-    return {
-      condition: weather.condition,
-      period: weather.period,
-      temperature_c: displayWeatherNumber(weather.live?.temperatureC ?? null),
-      humidity: displayWeatherNumber(weather.live?.humidity ?? null),
-      wind_ms: displayWeatherNumber(weather.live?.windMs ?? null),
-      rainfall_mm: displayWeatherNumber(weather.live?.rainfallMm ?? null),
-    };
+  function startInspection() {
+    router.push(`/dashboard/plan?site=${siteId}`);
   }
 
-  async function startInspection() {
-    setFlowError(null);
-    try {
-      const created = await createInspectionSession(siteId, scenarioIds, weatherRecord());
-      setFlow({ screen: "plan", session: created });
-    } catch {
-      setFlowError("dash.error.start");
-    }
-  }
+  useEffect(() => {
+    const resume = peekResume();
+    if (!resume) return;
+    let stop = false;
+    void getInspectionSession(resume.sessionId)
+      .then((session) => {
+        if (stop) return;
+        if (DEMO_SITES.some((site) => site.id === session.site_id)) setSiteId(session.site_id as SiteId);
+        setPending({ session, screen: resume.screen, autostart: resume.autostart });
+        clearResume();
+      })
+      .catch(() => {
+        if (!stop) setFlowError("dash.error.session");
+      });
+    return () => {
+      stop = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pending || loadedSite !== pending.session.site_id) return;
+    setFlow(
+      pending.screen === "track"
+        ? { screen: "track", mode: "live", session: pending.session, autostart: pending.autostart }
+        : { screen: "plan", session: pending.session },
+    );
+    setPending(null);
+  }, [pending, loadedSite]);
 
   function resumeInspection(sessionId: string) {
     const found = sessions.find((item) => item.session_id === sessionId);
@@ -111,6 +155,8 @@ export function OpsDashboard() {
   const weatherView = {
     condition: t(`cond.${weather.condition}`),
     period: t(`period.${weather.period}`),
+    conditionCode: weather.condition,
+    periodCode: weather.period,
     temperatureC: displayWeatherNumber(weather.live?.temperatureC ?? null),
     humidity: displayWeatherNumber(weather.live?.humidity ?? null),
     windMs: displayWeatherNumber(weather.live?.windMs ?? null),
@@ -131,6 +177,7 @@ export function OpsDashboard() {
     plan: flow?.screen === "track" ? flow.session : null,
     result,
     siteName,
+    autostart: flow?.screen === "track" ? Boolean(flow.autostart) : false,
   });
 
   return (
@@ -160,7 +207,6 @@ export function OpsDashboard() {
                 setResult(null);
                 setSelectedId(null);
                 setFocusNonce(0);
-                setFilter("all");
                 setQueueFilter("all");
                 setFlow(null);
               }}
@@ -187,9 +233,8 @@ export function OpsDashboard() {
             siteId={siteId}
             assets={assets}
             selectedId={tracking ? trackingModel.focusId : selectedId}
-            filter={filter}
             focusNonce={tracking ? 0 : focusNonce}
-            onFilter={setFilter}
+            route={approvedRoute(Boolean(tracking), trackingModel)}
             onSelect={(id) => {
               if (tracking) return;
               setSelectedId(id);
@@ -197,6 +242,7 @@ export function OpsDashboard() {
             }}
             weather={weather}
             activePanelId={tracking ? trackingModel.activePanelId : null}
+            activeCircuitId={tracking ? trackingModel.activeCircuitId : null}
             inspectionMode={tracking ? trackingModel.inspectionMode : null}
             motionPaused={tracking ? trackingModel.motionPaused : false}
           />
@@ -238,7 +284,15 @@ export function OpsDashboard() {
           )}
         </section>
       </div>
-      {tracking && result ? <TrackingManagement model={trackingModel} /> : null}
+      {tracking && result ? (
+        <TrackingManagement
+          model={trackingModel}
+          onOpenDraft={(session) => {
+            if (DEMO_SITES.some((site) => site.id === session.site_id)) setSiteId(session.site_id as SiteId);
+            setFlow({ screen: "plan", session });
+          }}
+        />
+      ) : null}
       {planning && result && flow.session ? (
         <InspectionFlow
           siteName={siteName}
