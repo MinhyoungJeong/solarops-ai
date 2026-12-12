@@ -2,20 +2,17 @@
 
 A status is the field team's progress on a scenario. It is not an input to
 safety grade, inspection priority, rank, queue, or Field Verified.
+
+Stored in the SQLite table ``work_status`` (one row per scenario_id).
+A missing row reads as ``todo``; rows are not created ahead of time.
 """
 
 from __future__ import annotations
 
-import json
-import threading
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Dict
 
+from app import db
 from app.safety.scenarios import get_scenario
-
-STORE_PATH = Path(__file__).resolve().parents[2] / "data" / "work_status.json"
-_LOCK = threading.Lock()
 
 WORK_STATUSES = ("todo", "in_progress", "done", "cancelled")
 DEFAULT_STATUS = "todo"
@@ -25,30 +22,15 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _read() -> Dict[str, dict]:
-    if not STORE_PATH.exists():
-        return {}
-    payload = json.loads(STORE_PATH.read_text(encoding="utf-8"))
-    records = payload.get("records", {})
-    if not isinstance(records, dict):
-        return {}
-    return records
-
-
-def _write(records: Dict[str, dict]) -> None:
-    STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STORE_PATH.write_text(
-        json.dumps({"records": records}, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-
-
 def work_status_for(scenario_id: str) -> str:
-    with _LOCK:
-        record = _read().get(scenario_id)
-    if record is None:
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT work_status FROM work_status WHERE scenario_id = ?",
+            (scenario_id,),
+        ).fetchone()
+    if row is None:
         return DEFAULT_STATUS
-    status = record.get("work_status")
+    status = row["work_status"]
     if status not in WORK_STATUSES:
         return DEFAULT_STATUS
     return status
@@ -59,12 +41,15 @@ def save_work_status(scenario_id: str, status: str) -> dict:
         raise ValueError("work_status must be todo, in_progress, done, or cancelled")
     get_scenario(scenario_id)
     now = _now()
-    with _LOCK:
-        records = _read()
-        records[scenario_id] = {
-            "scenario_id": scenario_id,
-            "work_status": status,
-            "updated_at": now,
-        }
-        _write(records)
+    with db.transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO work_status (scenario_id, work_status, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT (scenario_id) DO UPDATE SET
+              work_status = excluded.work_status,
+              updated_at = excluded.updated_at
+            """,
+            (scenario_id, status, now),
+        )
     return {"scenario_id": scenario_id, "work_status": status, "updated_at": now}

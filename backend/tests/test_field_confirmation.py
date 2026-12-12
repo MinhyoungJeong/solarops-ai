@@ -1,28 +1,23 @@
-"""Field confirmation persistence. Uses a temporary store, not the server file."""
+"""Field confirmation persistence. Uses a temporary database, not the server file."""
 
 from __future__ import annotations
 
-import json
 import unittest
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.safety import confirmations
 from app.safety.scenarios import compose_worklist
+from db_helpers import TempDatabase
 
 
 class ConfirmationStoreTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._previous = confirmations.STORE_PATH
-        self.store = Path("backend/data/_test_field_confirmations.json")
-        confirmations.STORE_PATH = self.store
+        self.db = TempDatabase()
         self.client = TestClient(app)
 
     def tearDown(self) -> None:
-        confirmations.STORE_PATH = self._previous
-        self.store.unlink(missing_ok=True)
+        self.db.close()
 
     def _signature(self) -> list[tuple]:
         worklist = compose_worklist(("S4", "S5", "S6"))
@@ -70,9 +65,9 @@ class ConfirmationStoreTests(unittest.TestCase):
         fetched = self.client.get("/api/safety/confirmations/S5")
         self.assertEqual(fetched.status_code, 200)
         self.assertEqual(fetched.json()["confirmation"]["user_class"], "Cracking")
-        stored = json.loads(self.store.read_text(encoding="utf-8"))
-        self.assertEqual(stored["records"]["S5"]["user_class"], "Cracking")
-        self.assertNotIn("candidate_set", stored["records"]["S5"])
+        stored = self.db.row("field_confirmations", scenario_id="S5")
+        self.assertEqual(stored["user_class"], "Cracking")
+        self.assertNotIn("candidate_set", stored)
 
         worklist = self.client.post(
             "/api/safety/worklist",

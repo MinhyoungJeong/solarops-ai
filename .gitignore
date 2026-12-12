@@ -57,3 +57,8 @@ backend/ml/solarops_model/*.pt
 
 # Visual Studio
 .vs/
+
+# Local SQLite database (backend/database-schema.md)
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm

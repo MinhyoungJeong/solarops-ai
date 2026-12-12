@@ -3,40 +3,23 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.safety import confirmations, field_execution, follow_ups, inspection_sessions, work_status
+from db_helpers import TempDatabase
 
 
 class FieldExecutionTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._session_path = inspection_sessions.STORE_PATH
-        self._execution_path = field_execution.STORE_PATH
-        self._follow_path = follow_ups.STORE_PATH
-        self.session_store = Path("backend/data/_test_plan_sessions.json")
-        self.execution_store = Path("backend/data/_test_field_execution.json")
-        self.follow_store = Path("backend/data/_test_follow_ups.json")
-        inspection_sessions.STORE_PATH = self.session_store
-        field_execution.STORE_PATH = self.execution_store
-        follow_ups.STORE_PATH = self.follow_store
-        self.status_before = Path(work_status.STORE_PATH).read_text(encoding="utf-8")
-        self.confirmation_before = (
-            Path(confirmations.STORE_PATH).read_text(encoding="utf-8")
-            if Path(confirmations.STORE_PATH).exists()
-            else ""
-        )
+        self.db = TempDatabase()
+        self.db.seed_global_records()
+        self.status_before = self.db.rows("work_status")
+        self.confirmation_before = self.db.rows("field_confirmations")
         self.client = TestClient(app)
 
     def tearDown(self) -> None:
-        inspection_sessions.STORE_PATH = self._session_path
-        field_execution.STORE_PATH = self._execution_path
-        follow_ups.STORE_PATH = self._follow_path
-        self.session_store.unlink(missing_ok=True)
-        self.execution_store.unlink(missing_ok=True)
-        self.follow_store.unlink(missing_ok=True)
+        self.db.close()
 
     def _plan(self, selected):
         created = self.client.post(
@@ -65,7 +48,7 @@ class FieldExecutionTests(unittest.TestCase):
         session_id = self._plan(["S3"])
         listed = self.client.get("/api/safety/field-execution", params={"session_id": session_id})
         self.assertEqual(listed.json()["records"], [])
-        self.assertEqual(Path(work_status.STORE_PATH).read_text(encoding="utf-8"), self.status_before)
+        self.assertEqual(self.db.rows("work_status"), self.status_before)
 
     def test_execution_is_scoped_to_the_plan_and_leaves_global_status(self) -> None:
         first = self._plan(["S3"])
@@ -129,12 +112,8 @@ class FieldExecutionTests(unittest.TestCase):
             json={"session_id": second, "scenario_id": "S3", "title": "접속 재확인"},
         )
         self.assertEqual(blocked.status_code, 400)
-        self.assertEqual(Path(work_status.STORE_PATH).read_text(encoding="utf-8"), self.status_before)
-        confirmation_after = (
-            Path(confirmations.STORE_PATH).read_text(encoding="utf-8")
-            if Path(confirmations.STORE_PATH).exists()
-            else ""
-        )
+        self.assertEqual(self.db.rows("work_status"), self.status_before)
+        confirmation_after = self.db.rows("field_confirmations")
         self.assertEqual(confirmation_after, self.confirmation_before)
 
     def test_circuit_record_does_not_clear_the_alarm(self) -> None:
@@ -156,10 +135,6 @@ class FieldExecutionTests(unittest.TestCase):
         urgent = compose_worklist(("S1",)).urgent[0]
         self.assertEqual(urgent.assessment.safety_grade, "A")
         self.assertEqual(urgent.queue, "urgent")
-        self.assertEqual(Path(work_status.STORE_PATH).read_text(encoding="utf-8"), self.status_before)
-        confirmation_after = (
-            Path(confirmations.STORE_PATH).read_text(encoding="utf-8")
-            if Path(confirmations.STORE_PATH).exists()
-            else ""
-        )
+        self.assertEqual(self.db.rows("work_status"), self.status_before)
+        confirmation_after = self.db.rows("field_confirmations")
         self.assertEqual(confirmation_after, self.confirmation_before)

@@ -2,21 +2,22 @@
 
 Creating, updating, or submitting a session does not read or write work status,
 field confirmations, safety grades, or model outputs.
+
+Stored in SQLite: ``inspection_sessions`` holds the header, and
+``session_scenarios``, ``session_selected_assets``, ``session_instructions``,
+``session_urgent_responses`` and ``session_drafts`` hold the per-asset rows.
+The API record is rebuilt from those tables in the same shape as before.
 """
 
 from __future__ import annotations
 
-import json
-import threading
+import sqlite3
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Dict, Optional
 
+from app import db
 from app.safety.scenarios import get_scenario
-
-STORE_PATH = Path(__file__).resolve().parents[2] / "data" / "inspection_sessions.json"
-_LOCK = threading.Lock()
 
 URGENT_RESPONSES = ("needed", "handed_off", "recorded")
 # all/urgent/panels are the planner tabs. inspection/review remain valid for sessions saved earlier.
@@ -31,22 +32,220 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _read() -> Dict[str, dict]:
-    if not STORE_PATH.exists():
-        return {}
-    payload = json.loads(STORE_PATH.read_text(encoding="utf-8"))
-    records = payload.get("records", {})
-    if not isinstance(records, dict):
-        return {}
-    return records
+# --- storage ---------------------------------------------------------------
 
 
-def _write(records: Dict[str, dict]) -> None:
-    STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STORE_PATH.write_text(
-        json.dumps({"records": records}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
+def _load(conn: sqlite3.Connection, session_id: str) -> Optional[dict]:
+    """Rebuild the stored session record. Key order matches the former JSON record."""
+
+    row = conn.execute("SELECT * FROM inspection_sessions WHERE session_id = ?", (session_id,)).fetchone()
+    if row is None:
+        return None
+    scenario_ids = [
+        item["scenario_id"]
+        for item in conn.execute(
+            "SELECT scenario_id FROM session_scenarios WHERE session_id = ? ORDER BY position, rowid",
+            (session_id,),
+        )
+    ]
+    selected_rows = conn.execute(
+        "SELECT scenario_id, selected_position, execution_position FROM session_selected_assets WHERE session_id = ?",
+        (session_id,),
+    ).fetchall()
+    selected_ids = [item["scenario_id"] for item in sorted(selected_rows, key=lambda item: item["selected_position"])]
+    execution_order = [item["scenario_id"] for item in sorted(selected_rows, key=lambda item: item["execution_position"])]
+    urgent = {
+        item["scenario_id"]: item["response"]
+        for item in conn.execute(
+            "SELECT scenario_id, response FROM session_urgent_responses WHERE session_id = ? ORDER BY rowid",
+            (session_id,),
+        )
+    }
+    drafts = {
+        item["scenario_id"]: {
+            "user_class": item["user_class"],
+            "needs_follow_up": bool(item["needs_follow_up"]),
+            "note": item["note"],
+            "follow_up_needed": bool(item["follow_up_needed"]),
+            "class_saved": bool(item["class_saved"]),
+            "status_saved": bool(item["status_saved"]),
+        }
+        for item in conn.execute("SELECT * FROM session_drafts WHERE session_id = ? ORDER BY rowid", (session_id,))
+    }
+    instructions = {
+        item["scenario_id"]: {
+            "request_note": item["request_note"],
+            "extra_check": bool(item["extra_check"]),
+            "manager_note": item["manager_note"],
+            "assignee": item["assignee"],
+            "task_type": item["task_type"],
+            "selection_reason": item["selection_reason"],
+        }
+        for item in conn.execute("SELECT * FROM session_instructions WHERE session_id = ? ORDER BY rowid", (session_id,))
+    }
+    weather = None
+    if row["weather_condition"] is not None:
+        weather = {
+            "condition": row["weather_condition"],
+            "period": row["weather_period"] or "",
+            "temperature_c": row["weather_temperature_c"],
+            "humidity": row["weather_humidity"],
+            "wind_ms": row["weather_wind_ms"],
+            "rainfall_mm": row["weather_rainfall_mm"],
+        }
+    return {
+        "session_id": row["session_id"],
+        "site_id": row["site_id"],
+        "scenario_ids": scenario_ids,
+        "started_at": row["started_at"],
+        "updated_at": row["updated_at"],
+        "submitted_at": row["submitted_at"],
+        "status": row["status"],
+        "step": row["step"],
+        "asset_index": row["asset_index"],
+        "review_index": row["review_index"],
+        "focus": row["focus"],
+        "return_to_review": bool(row["return_to_review"]),
+        "urgent_responses": urgent,
+        "drafts": drafts,
+        "weather": weather,
+        "planning_mode": row["planning_mode"],
+        "selected_ids": selected_ids,
+        "execution_order": execution_order,
+        "plan_assignee": row["plan_assignee"],
+        "instructions": instructions,
+    }
+
+
+def _store_header(conn: sqlite3.Connection, record: dict) -> None:
+    weather = record.get("weather") or None
+    conn.execute(
+        """
+        INSERT INTO inspection_sessions (
+          session_id, site_id, started_at, updated_at, submitted_at, status, step,
+          asset_index, review_index, focus, return_to_review, planning_mode, plan_assignee,
+          weather_condition, weather_period, weather_temperature_c, weather_humidity,
+          weather_wind_ms, weather_rainfall_mm
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (session_id) DO UPDATE SET
+          site_id = excluded.site_id,
+          started_at = excluded.started_at,
+          updated_at = excluded.updated_at,
+          submitted_at = excluded.submitted_at,
+          status = excluded.status,
+          step = excluded.step,
+          asset_index = excluded.asset_index,
+          review_index = excluded.review_index,
+          focus = excluded.focus,
+          return_to_review = excluded.return_to_review,
+          planning_mode = excluded.planning_mode,
+          plan_assignee = excluded.plan_assignee,
+          weather_condition = excluded.weather_condition,
+          weather_period = excluded.weather_period,
+          weather_temperature_c = excluded.weather_temperature_c,
+          weather_humidity = excluded.weather_humidity,
+          weather_wind_ms = excluded.weather_wind_ms,
+          weather_rainfall_mm = excluded.weather_rainfall_mm
+        """,
+        (
+            record["session_id"],
+            record["site_id"],
+            record["started_at"],
+            record["updated_at"],
+            record.get("submitted_at"),
+            record["status"],
+            int(record["step"]),
+            int(record["asset_index"]),
+            int(record["review_index"]),
+            record["focus"],
+            1 if record.get("return_to_review") else 0,
+            record.get("planning_mode") or "manual",
+            record.get("plan_assignee") or "",
+            None if weather is None else weather.get("condition"),
+            None if weather is None else weather.get("period"),
+            None if weather is None else weather.get("temperature_c"),
+            None if weather is None else weather.get("humidity"),
+            None if weather is None else weather.get("wind_ms"),
+            None if weather is None else weather.get("rainfall_mm"),
+        ),
     )
+
+
+def _store_scenarios(conn: sqlite3.Connection, session_id: str, scenario_ids: list) -> None:
+    conn.execute("DELETE FROM session_scenarios WHERE session_id = ?", (session_id,))
+    conn.executemany(
+        "INSERT INTO session_scenarios (session_id, scenario_id, position) VALUES (?, ?, ?)",
+        [(session_id, scenario_id, index) for index, scenario_id in enumerate(scenario_ids)],
+    )
+
+
+def _store_plan_rows(conn: sqlite3.Connection, record: dict) -> None:
+    """Replace selected assets, instructions, urgent responses, and drafts."""
+
+    session_id = record["session_id"]
+    for table in ("session_selected_assets", "session_instructions", "session_urgent_responses", "session_drafts"):
+        conn.execute(f"DELETE FROM {table} WHERE session_id = ?", (session_id,))
+    selected = list(record.get("selected_ids") or [])
+    order = list(record.get("execution_order") or [])
+    execution_position = {scenario_id: index for index, scenario_id in enumerate(order)}
+    # execution_order is a permutation of selected_ids (see _execution_order); any gap goes last.
+    conn.executemany(
+        """
+        INSERT INTO session_selected_assets (session_id, scenario_id, selected_position, execution_position)
+        VALUES (?, ?, ?, ?)
+        """,
+        [
+            (session_id, scenario_id, index, execution_position.get(scenario_id, len(order) + index))
+            for index, scenario_id in enumerate(selected)
+        ],
+    )
+    conn.executemany(
+        """
+        INSERT INTO session_instructions (
+          session_id, scenario_id, request_note, extra_check, manager_note, assignee, task_type, selection_reason
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                session_id,
+                scenario_id,
+                item["request_note"],
+                1 if item["extra_check"] else 0,
+                item["manager_note"],
+                item["assignee"],
+                item["task_type"],
+                item["selection_reason"],
+            )
+            for scenario_id, item in (record.get("instructions") or {}).items()
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO session_urgent_responses (session_id, scenario_id, response) VALUES (?, ?, ?)",
+        [(session_id, scenario_id, value) for scenario_id, value in (record.get("urgent_responses") or {}).items()],
+    )
+    conn.executemany(
+        """
+        INSERT INTO session_drafts (
+          session_id, scenario_id, user_class, needs_follow_up, note, follow_up_needed, class_saved, status_saved
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                session_id,
+                scenario_id,
+                item["user_class"],
+                1 if item["needs_follow_up"] else 0,
+                item["note"],
+                1 if item["follow_up_needed"] else 0,
+                1 if item["class_saved"] else 0,
+                1 if item["status_saved"] else 0,
+            )
+            for scenario_id, item in (record.get("drafts") or {}).items()
+        ],
+    )
+
+
+# --- validation (unchanged) ------------------------------------------------
 
 
 def _draft(raw: object) -> dict:
@@ -191,11 +390,15 @@ def present_session(record: dict) -> dict:
     }
 
 
+# --- API operations ----------------------------------------------------------
+
+
 def create_session(site_id: str, scenario_ids: list, weather: object = None) -> dict:
     site = str(site_id).strip()
     if not site:
         raise ValueError("site_id is required")
-    ids = [str(item) for item in scenario_ids]
+    # session_scenarios has (session_id, scenario_id) as its key: keep the first occurrence.
+    ids = list(dict.fromkeys(str(item) for item in scenario_ids))
     for scenario_id in ids:
         get_scenario(scenario_id)
     now = _now()
@@ -221,38 +424,47 @@ def create_session(site_id: str, scenario_ids: list, weather: object = None) -> 
         "plan_assignee": "",
         "instructions": {},
     }
-    with _LOCK:
-        records = _read()
-        records[record["session_id"]] = record
-        _write(records)
+    with db.transaction() as conn:
+        _store_header(conn, record)
+        _store_scenarios(conn, record["session_id"], ids)
     return present_session(record)
 
 
 def get_session(session_id: str) -> dict:
-    with _LOCK:
-        record = _read().get(session_id)
+    with db.connect() as conn:
+        record = _load(conn, session_id)
     if record is None:
         raise KeyError(session_id)
     return present_session(record)
 
 
 def list_sessions(site_id: Optional[str] = None, status: Optional[str] = None) -> list:
-    with _LOCK:
-        records = list(_read().values())
+    clauses = []
+    params: list = []
     if site_id:
-        records = [item for item in records if item.get("site_id") == site_id]
+        clauses.append("site_id = ?")
+        params.append(site_id)
     if status == "planned":
-        records = [item for item in records if item.get("status") in ("planned", "submitted")]
+        clauses.append("status IN ('planned', 'submitted')")
     elif status:
-        records = [item for item in records if item.get("status") == status]
-    records = [present_session(item) for item in records]
-    return sorted(records, key=lambda item: item.get("updated_at") or "", reverse=True)
+        clauses.append("status = ?")
+        params.append(status)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with db.connect() as conn:
+        ids = [
+            row["session_id"]
+            for row in conn.execute(
+                f"SELECT session_id FROM inspection_sessions {where} ORDER BY updated_at DESC, rowid",
+                params,
+            )
+        ]
+        records = [_load(conn, session_id) for session_id in ids]
+    return [present_session(item) for item in records if item is not None]
 
 
 def save_session(session_id: str, patch: dict) -> dict:
-    with _LOCK:
-        records = _read()
-        current = records.get(session_id)
+    with db.transaction() as conn:
+        current = _load(conn, session_id)
         if current is None:
             raise KeyError(session_id)
         if current.get("status") != "active":
@@ -297,15 +509,14 @@ def save_session(session_id: str, patch: dict) -> dict:
             "instructions": instructions,
             "updated_at": _now(),
         }
-        records[session_id] = updated
-        _write(records)
+        _store_header(conn, updated)
+        _store_plan_rows(conn, updated)
     return present_session(updated)
 
 
 def submit_session(session_id: str) -> dict:
-    with _LOCK:
-        records = _read()
-        current = records.get(session_id)
+    with db.transaction() as conn:
+        current = _load(conn, session_id)
         if current is None:
             raise KeyError(session_id)
         if current.get("status") in ("planned", "submitted"):
@@ -314,6 +525,8 @@ def submit_session(session_id: str) -> dict:
             raise ValueError("Select at least one asset before submitting the plan")
         now = _now()
         updated = {**current, "status": "planned", "submitted_at": now, "updated_at": now, "step": 4}
-        records[session_id] = updated
-        _write(records)
+        conn.execute(
+            "UPDATE inspection_sessions SET status = 'planned', submitted_at = ?, updated_at = ?, step = 4 WHERE session_id = ?",
+            (now, now, session_id),
+        )
     return present_session(updated)

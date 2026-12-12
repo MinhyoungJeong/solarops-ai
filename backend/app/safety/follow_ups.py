@@ -1,55 +1,69 @@
-"""Follow-up tasks created from a field result. Separate from work status."""
+"""Follow-up tasks created from a field result. Separate from work status.
+
+Stored in the SQLite table ``follow_up_tasks``. The same session, asset, and
+normalized title (``title_key``) returns the existing task instead of a new one;
+the unique index ``uq_follow_up_title`` enforces this in the database too.
+"""
 
 from __future__ import annotations
 
-import json
-import threading
+import sqlite3
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Dict, Optional
+from typing import Optional
 
+from app import db
 from app.safety.field_execution import list_execution
 from app.safety.inspection_sessions import get_session
 
-STORE_PATH = Path(__file__).resolve().parents[2] / "data" / "follow_up_tasks.json"
-_LOCK = threading.Lock()
-
 STATUSES = ("todo", "in_progress", "done", "cancelled")
+
+_COLUMNS = (
+    "task_id",
+    "session_id",
+    "scenario_id",
+    "report_id",
+    "title",
+    "title_key",
+    "detail",
+    "assignee",
+    "due_at",
+    "status",
+    "result_note",
+    "created_at",
+    "updated_at",
+)
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _read() -> Dict[str, dict]:
-    if not STORE_PATH.exists():
-        return {}
-    payload = json.loads(STORE_PATH.read_text(encoding="utf-8"))
-    records = payload.get("records", {})
-    if not isinstance(records, dict):
-        return {}
-    return records
-
-
-def _write(records: Dict[str, dict]) -> None:
-    STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STORE_PATH.write_text(
-        json.dumps({"records": records}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-
-
 def _title_key(title: str) -> str:
     return " ".join(title.strip().lower().split())
 
 
+def _record(row: sqlite3.Row) -> dict:
+    return {column: row[column] for column in _COLUMNS}
+
+
+def _find_by_title(conn: sqlite3.Connection, session_id: str, scenario_id: str, key: str) -> Optional[dict]:
+    row = conn.execute(
+        f"SELECT {', '.join(_COLUMNS)} FROM follow_up_tasks WHERE session_id = ? AND scenario_id = ? AND title_key = ?",
+        (session_id, scenario_id, key),
+    ).fetchone()
+    return None if row is None else _record(row)
+
+
 def list_follow_ups(session_id: Optional[str] = None) -> list:
-    with _LOCK:
-        records = list(_read().values())
+    query = f"SELECT {', '.join(_COLUMNS)} FROM follow_up_tasks"
+    params: tuple = ()
     if session_id:
-        records = [item for item in records if item.get("session_id") == session_id]
-    return sorted(records, key=lambda item: item.get("updated_at") or "", reverse=True)
+        query += " WHERE session_id = ?"
+        params = (session_id,)
+    query += " ORDER BY updated_at DESC, rowid"
+    with db.connect() as conn:
+        return [_record(row) for row in conn.execute(query, params)]
 
 
 def create_follow_up(payload: dict) -> dict:
@@ -68,38 +82,50 @@ def create_follow_up(payload: dict) -> dict:
         raise ValueError("Follow-up requires a field result that needs another check")
     report_id = f"rpt_{session_id}_{scenario_id}"
     key = _title_key(title)
-    with _LOCK:
-        records = _read()
-        for item in records.values():
-            if item.get("session_id") == session_id and item.get("scenario_id") == scenario_id and item.get("title_key") == key:
-                return item
-        now = _now()
-        record = {
-            "task_id": uuid.uuid4().hex,
-            "session_id": session_id,
-            "scenario_id": scenario_id,
-            "report_id": report_id,
-            "title": title,
-            "title_key": key,
-            "detail": str(payload.get("detail") or "")[:2000],
-            "assignee": str(payload.get("assignee") or "")[:80],
-            "due_at": str(payload.get("due_at") or "")[:40] or None,
-            "status": "todo",
-            "result_note": "",
-            "created_at": now,
-            "updated_at": now,
-        }
-        records[record["task_id"]] = record
-        _write(records)
+    try:
+        with db.transaction() as conn:
+            existing = _find_by_title(conn, session_id, scenario_id, key)
+            if existing is not None:
+                return existing
+            now = _now()
+            record = {
+                "task_id": uuid.uuid4().hex,
+                "session_id": session_id,
+                "scenario_id": scenario_id,
+                "report_id": report_id,
+                "title": title,
+                "title_key": key,
+                "detail": str(payload.get("detail") or "")[:2000],
+                "assignee": str(payload.get("assignee") or "")[:80],
+                "due_at": str(payload.get("due_at") or "")[:40] or None,
+                "status": "todo",
+                "result_note": "",
+                "created_at": now,
+                "updated_at": now,
+            }
+            conn.execute(
+                f"INSERT INTO follow_up_tasks ({', '.join(_COLUMNS)}) VALUES ({', '.join('?' for _ in _COLUMNS)})",
+                tuple(record[column] for column in _COLUMNS),
+            )
+    except sqlite3.IntegrityError:
+        # Another writer stored the same title first: return that task.
+        with db.connect() as conn:
+            existing = _find_by_title(conn, session_id, scenario_id, key)
+        if existing is None:
+            raise
+        return existing
     return record
 
 
 def update_follow_up(task_id: str, patch: dict) -> dict:
-    with _LOCK:
-        records = _read()
-        current = records.get(task_id)
-        if current is None:
+    with db.transaction() as conn:
+        row = conn.execute(
+            f"SELECT {', '.join(_COLUMNS)} FROM follow_up_tasks WHERE task_id = ?",
+            (task_id,),
+        ).fetchone()
+        if row is None:
             raise KeyError(task_id)
+        current = _record(row)
         status = str(patch.get("status", current["status"]))
         if status not in STATUSES:
             raise ValueError("status is invalid")
@@ -114,6 +140,20 @@ def update_follow_up(task_id: str, patch: dict) -> dict:
             "detail": str(patch.get("detail", current.get("detail") or ""))[:2000],
             "updated_at": _now(),
         }
-        records[task_id] = updated
-        _write(records)
+        conn.execute(
+            """
+            UPDATE follow_up_tasks
+            SET status = ?, result_note = ?, assignee = ?, due_at = ?, detail = ?, updated_at = ?
+            WHERE task_id = ?
+            """,
+            (
+                updated["status"],
+                updated["result_note"],
+                updated["assignee"],
+                updated["due_at"],
+                updated["detail"],
+                updated["updated_at"],
+                task_id,
+            ),
+        )
     return updated
