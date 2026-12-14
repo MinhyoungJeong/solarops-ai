@@ -1,9 +1,11 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from app.db import init_db
 from app.routers import agent, panels, safety
 
 GALLERY_DIR = (
@@ -11,10 +13,19 @@ GALLERY_DIR = (
 )
 LEGACY_GALLERY_DIR = Path(__file__).resolve().parents[1] / "ml" / "demo_gallery"
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Create backend/data/solarops.db and its tables (and import legacy JSON once).
+    init_db()
+    yield
+
+
 app = FastAPI(
     title="SolarOps-ai",
     description="Thermal-fault inference and safety inspection worklist.",
     version="0.2.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

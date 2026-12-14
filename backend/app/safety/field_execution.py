@@ -3,45 +3,28 @@
 Records are keyed by session_id and scenario_id. They do not read or write
 work status, field confirmations, safety grades, or model outputs.
 A completed stage is not a repair and does not clear an alarm.
+
+Stored in SQLite: ``field_executions`` (one row per session and asset) and
+``field_execution_events`` (history, the latest 40 per record). The API record
+keeps its former shape, including ``key`` and ``events``.
 """
 
 from __future__ import annotations
 
-import json
-import threading
+import sqlite3
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Dict, Optional
+from typing import Optional
 
+from app import db
 from app.safety.inspection_sessions import get_session
 from app.safety.scenarios import get_scenario
 
-STORE_PATH = Path(__file__).resolve().parents[2] / "data" / "field_execution.json"
-_LOCK = threading.Lock()
-
 STAGES = ("accepted", "safety", "panel", "recording", "completed")
+MAX_EVENTS = 40
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def _read() -> Dict[str, dict]:
-    if not STORE_PATH.exists():
-        return {}
-    payload = json.loads(STORE_PATH.read_text(encoding="utf-8"))
-    records = payload.get("records", {})
-    if not isinstance(records, dict):
-        return {}
-    return records
-
-
-def _write(records: Dict[str, dict]) -> None:
-    STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STORE_PATH.write_text(
-        json.dumps({"records": records}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
 
 
 def _key(session_id: str, scenario_id: str) -> str:
@@ -78,12 +61,100 @@ def _message(stage: str, scenario_id: str, delay_minutes: Optional[int]) -> str:
     return "점검 보고서가 등록되었습니다."
 
 
+# --- storage ---------------------------------------------------------------
+
+
+def _events(conn: sqlite3.Connection, session_id: str, scenario_id: str) -> list:
+    return [
+        {"at": item["at"], "kind": item["kind"], "message": item["message"]}
+        for item in conn.execute(
+            """
+            SELECT at, kind, message FROM field_execution_events
+            WHERE session_id = ? AND scenario_id = ?
+            ORDER BY position, event_id
+            """,
+            (session_id, scenario_id),
+        )
+    ]
+
+
+def _record(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    session_id = row["session_id"]
+    scenario_id = row["scenario_id"]
+    return {
+        "key": _key(session_id, scenario_id),
+        "session_id": session_id,
+        "scenario_id": scenario_id,
+        "stage": row["stage"],
+        "started_at": row["started_at"],
+        "completed_at": row["completed_at"],
+        "updated_at": row["updated_at"],
+        "delay_minutes": row["delay_minutes"],
+        "delay_reason": row["delay_reason"],
+        "findings_note": row["findings_note"],
+        "action_taken": row["action_taken"],
+        "field_follow_up": bool(row["field_follow_up"]),
+        "report_registered_at": row["report_registered_at"],
+        "events": _events(conn, session_id, scenario_id),
+    }
+
+
+def _append_events(conn: sqlite3.Connection, session_id: str, scenario_id: str, new_events: list) -> None:
+    """Add events after the current last position, then keep only the latest MAX_EVENTS.
+
+    When the history overflows, the smallest positions are removed and the rest
+    are renumbered from 0.
+    """
+
+    if not new_events:
+        return
+    last = conn.execute(
+        "SELECT MAX(position) FROM field_execution_events WHERE session_id = ? AND scenario_id = ?",
+        (session_id, scenario_id),
+    ).fetchone()[0]
+    start = 0 if last is None else int(last) + 1
+    conn.executemany(
+        """
+        INSERT INTO field_execution_events (session_id, scenario_id, position, at, kind, message)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (session_id, scenario_id, start + index, event["at"], event["kind"], event["message"])
+            for index, event in enumerate(new_events)
+        ],
+    )
+    rows = conn.execute(
+        """
+        SELECT event_id FROM field_execution_events
+        WHERE session_id = ? AND scenario_id = ?
+        ORDER BY position, event_id
+        """,
+        (session_id, scenario_id),
+    ).fetchall()
+    overflow = len(rows) - MAX_EVENTS
+    if overflow <= 0:
+        return
+    conn.executemany(
+        "DELETE FROM field_execution_events WHERE event_id = ?",
+        [(item[0],) for item in rows[:overflow]],
+    )
+    # Renumber the remaining events from 0.
+    conn.executemany(
+        "UPDATE field_execution_events SET position = ? WHERE event_id = ?",
+        [(index, item[0]) for index, item in enumerate(rows[overflow:])],
+    )
+
+
+# --- API operations ----------------------------------------------------------
+
+
 def list_execution(session_id: str) -> list:
-    prefix = f"{session_id}:"
-    with _LOCK:
-        records = list(_read().values())
-    matched = [item for item in records if str(item.get("session_id")) == session_id or str(item.get("key", "")).startswith(prefix)]
-    return sorted(matched, key=lambda item: item.get("updated_at") or "")
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM field_executions WHERE session_id = ? ORDER BY updated_at, rowid",
+            (session_id,),
+        ).fetchall()
+        return [_record(conn, row) for row in rows]
 
 
 def save_execution(session_id: str, scenario_id: str, patch: dict) -> dict:
@@ -109,29 +180,38 @@ def save_execution(session_id: str, scenario_id: str, patch: dict) -> dict:
 
     now = _now()
     key = _key(session_id, scenario_id)
-    with _LOCK:
-        records = _read()
-        current = records.get(key) or {
-            "key": key,
-            "session_id": session_id,
-            "scenario_id": scenario_id,
-            "stage": "",
-            "started_at": None,
-            "completed_at": None,
-            "report_registered_at": None,
-            "events": [],
-        }
+    with db.transaction() as conn:
+        row = conn.execute(
+            "SELECT * FROM field_executions WHERE session_id = ? AND scenario_id = ?",
+            (session_id, scenario_id),
+        ).fetchone()
+        current = (
+            _record(conn, row)
+            if row is not None
+            else {
+                "key": key,
+                "session_id": session_id,
+                "scenario_id": scenario_id,
+                "stage": "",
+                "started_at": None,
+                "completed_at": None,
+                "report_registered_at": None,
+                "events": [],
+            }
+        )
         events = list(current.get("events") or [])
+        new_events = []
         previous = current.get("stage") or ""
         if stage != previous:
-            events.append({"at": now, "kind": stage, "message": _message(stage, scenario_id, delay_minutes)})
+            new_events.append({"at": now, "kind": stage, "message": _message(stage, scenario_id, delay_minutes)})
         previous_delay = current.get("delay_minutes")
         if delay_minutes is not None and (delay_minutes != previous_delay or delay_reason != (current.get("delay_reason") or "")):
-            events.append({"at": now, "kind": "delay", "message": _message("delay", scenario_id, delay_minutes)})
+            new_events.append({"at": now, "kind": "delay", "message": _message("delay", scenario_id, delay_minutes)})
         report_at = current.get("report_registered_at")
         if register_report and not report_at:
             report_at = now
-            events.append({"at": now, "kind": "report", "message": _message("report", scenario_id, delay_minutes)})
+            new_events.append({"at": now, "kind": "report", "message": _message("report", scenario_id, delay_minutes)})
+        events.extend(new_events)
         started_at = current.get("started_at")
         if started_at is None and stage in ("safety", "panel", "recording", "completed"):
             started_at = now
@@ -154,8 +234,40 @@ def save_execution(session_id: str, scenario_id: str, patch: dict) -> dict:
             "action_taken": action_taken,
             "field_follow_up": field_follow_up,
             "report_registered_at": report_at,
-            "events": events[-40:],
+            "events": events[-MAX_EVENTS:],
         }
-        records[key] = updated
-        _write(records)
+        conn.execute(
+            """
+            INSERT INTO field_executions (
+              session_id, scenario_id, stage, started_at, completed_at, updated_at, delay_minutes,
+              delay_reason, findings_note, action_taken, field_follow_up, report_registered_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (session_id, scenario_id) DO UPDATE SET
+              stage = excluded.stage,
+              started_at = excluded.started_at,
+              completed_at = excluded.completed_at,
+              updated_at = excluded.updated_at,
+              delay_minutes = excluded.delay_minutes,
+              delay_reason = excluded.delay_reason,
+              findings_note = excluded.findings_note,
+              action_taken = excluded.action_taken,
+              field_follow_up = excluded.field_follow_up,
+              report_registered_at = excluded.report_registered_at
+            """,
+            (
+                session_id,
+                scenario_id,
+                stage,
+                started_at,
+                completed_at,
+                now,
+                delay_minutes,
+                delay_reason,
+                findings_note,
+                action_taken,
+                1 if field_follow_up else 0,
+                report_at,
+            ),
+        )
+        _append_events(conn, session_id, scenario_id, new_events)
     return updated

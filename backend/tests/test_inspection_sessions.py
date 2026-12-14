@@ -3,32 +3,25 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.safety import confirmations, inspection_sessions, work_status
 from app.safety.scenarios import compose_worklist
+from db_helpers import TempDatabase
 
 
 class InspectionSessionTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._session_path = inspection_sessions.STORE_PATH
-        self.store = Path("backend/data/_test_inspection_sessions.json")
-        inspection_sessions.STORE_PATH = self.store
-        self.status_before = Path(work_status.STORE_PATH).read_text(encoding="utf-8")
-        self.confirmation_before = (
-            Path(confirmations.STORE_PATH).read_text(encoding="utf-8")
-            if Path(confirmations.STORE_PATH).exists()
-            else ""
-        )
+        self.db = TempDatabase()
+        self.db.seed_global_records()
+        self.status_before = self.db.rows("work_status")
+        self.confirmation_before = self.db.rows("field_confirmations")
         self.client = TestClient(app)
         self.ranks_before = self._ranks()
 
     def tearDown(self) -> None:
-        inspection_sessions.STORE_PATH = self._session_path
-        self.store.unlink(missing_ok=True)
+        self.db.close()
 
     def _ranks(self):
         worklist = compose_worklist(("S1", "S3", "S4", "B-4662"))
@@ -86,12 +79,8 @@ class InspectionSessionTests(unittest.TestCase):
         )
         self.assertEqual(edited.status_code, 400)
 
-        self.assertEqual(Path(work_status.STORE_PATH).read_text(encoding="utf-8"), self.status_before)
-        confirmation_after = (
-            Path(confirmations.STORE_PATH).read_text(encoding="utf-8")
-            if Path(confirmations.STORE_PATH).exists()
-            else ""
-        )
+        self.assertEqual(self.db.rows("work_status"), self.status_before)
+        confirmation_after = self.db.rows("field_confirmations")
         self.assertEqual(confirmation_after, self.confirmation_before)
         self.assertEqual(self._ranks(), self.ranks_before)
 
@@ -137,5 +126,5 @@ class InspectionSessionTests(unittest.TestCase):
             json={"execution_order": ["S2"]},
         )
         self.assertEqual(rejected.status_code, 400)
-        self.assertEqual(Path(work_status.STORE_PATH).read_text(encoding="utf-8"), self.status_before)
+        self.assertEqual(self.db.rows("work_status"), self.status_before)
         self.assertEqual(self._ranks(), self.ranks_before)

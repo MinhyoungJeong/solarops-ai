@@ -2,32 +2,22 @@
 
 from __future__ import annotations
 
-import json
 import unittest
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.safety import confirmations, work_status
 from app.safety.scenarios import compose_worklist
+from db_helpers import TempDatabase
 
 
 class WorkStatusTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._status_path = work_status.STORE_PATH
-        self._confirmation_path = confirmations.STORE_PATH
-        self.status_store = Path("backend/data/_test_work_status.json")
-        self.confirmation_store = Path("backend/data/_test_work_status_confirmations.json")
-        work_status.STORE_PATH = self.status_store
-        confirmations.STORE_PATH = self.confirmation_store
+        self.db = TempDatabase()
         self.client = TestClient(app)
 
     def tearDown(self) -> None:
-        work_status.STORE_PATH = self._status_path
-        confirmations.STORE_PATH = self._confirmation_path
-        self.status_store.unlink(missing_ok=True)
-        self.confirmation_store.unlink(missing_ok=True)
+        self.db.close()
 
     def _signature(self) -> list[tuple]:
         worklist = compose_worklist(("S1", "S3"))
@@ -70,9 +60,9 @@ class WorkStatusTests(unittest.TestCase):
         self.assertEqual(urgent["queue"], "urgent")
         self.assertIsNone(urgent["field_confirmation"])
         self.assertIsNone(self.client.get("/api/safety/confirmations/S1").json()["confirmation"])
-        stored = json.loads(self.status_store.read_text(encoding="utf-8"))
-        self.assertEqual(stored["records"]["S1"]["work_status"], "done")
-        self.assertNotIn("user_class", stored["records"]["S1"])
+        stored = self.db.row("work_status", scenario_id="S1")
+        self.assertEqual(stored["work_status"], "done")
+        self.assertNotIn("user_class", stored)
         self.assertEqual(self._signature(), before)
         site_a = self.client.post("/api/safety/worklist", json={"scenario_ids": ["S3"]})
         priority = self.client.post("/api/safety/worklist", json={"scenario_ids": ["S3", "S6"]})

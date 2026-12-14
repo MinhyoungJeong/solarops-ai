@@ -3,39 +3,30 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.safety import confirmations, inspection_sessions, work_status
 from app.safety.queues import ordered_for_execution
 from app.safety.scenarios import DEMO_SITE_SCENARIOS, compose_worklist
+from db_helpers import TempDatabase
 
 
 class InspectionPlanTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._session_path = inspection_sessions.STORE_PATH
-        self.store = Path("backend/data/_test_inspection_plan.json")
-        inspection_sessions.STORE_PATH = self.store
-        self.status_before = Path(work_status.STORE_PATH).read_text(encoding="utf-8")
-        self.confirmation_before = (
-            Path(confirmations.STORE_PATH).read_text(encoding="utf-8")
-            if Path(confirmations.STORE_PATH).exists()
-            else ""
-        )
+        self.db = TempDatabase()
+        self.db.seed_global_records()
+        self.status_before = self.db.rows("work_status")
+        self.confirmation_before = self.db.rows("field_confirmations")
         self.client = TestClient(app)
 
     def tearDown(self) -> None:
-        inspection_sessions.STORE_PATH = self._session_path
-        self.store.unlink(missing_ok=True)
-        self.assertEqual(Path(work_status.STORE_PATH).read_text(encoding="utf-8"), self.status_before)
-        confirmation_after = (
-            Path(confirmations.STORE_PATH).read_text(encoding="utf-8")
-            if Path(confirmations.STORE_PATH).exists()
-            else ""
-        )
-        self.assertEqual(confirmation_after, self.confirmation_before)
+        try:
+            self.assertEqual(self.db.rows("work_status"), self.status_before)
+            confirmation_after = self.db.rows("field_confirmations")
+            self.assertEqual(confirmation_after, self.confirmation_before)
+        finally:
+            self.db.close()
 
     def _generate(self, site_id: str) -> dict:
         response = self.client.post(
