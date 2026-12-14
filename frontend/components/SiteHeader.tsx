@@ -20,6 +20,7 @@ export function SiteHeader({ variant = "marketing" }: SiteHeaderProps) {
           { href: "/dashboard", label: t("nav.dashboard") },
           { href: "/dashboard/agent", label: t("nav.agent") },
           { href: "/dashboard/assets", label: t("nav.assets") },
+          { href: "/dashboard/reports", label: t("nav.reports") },
         ]
       : [
           { href: "/dashboard", label: t("nav.detection") },

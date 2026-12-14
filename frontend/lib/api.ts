@@ -121,6 +121,37 @@ export async function saveInspectionSession(session: InspectionSession) {
   });
 }
 
+export type StoredReport = {
+  report_id: string;
+  session_id: string;
+  scenario_id: string;
+  site_id: string;
+  plan_assignee: string;
+  stage: string;
+  started_at: string | null;
+  completed_at: string | null;
+  report_registered_at: string | null;
+  delay_minutes: number | null;
+  delay_reason: string;
+  findings_note: string;
+  action_taken: string;
+  field_follow_up: boolean;
+};
+
+export async function listReports(siteId?: string) {
+  const query = siteId ? `?site_id=${encodeURIComponent(siteId)}` : "";
+  return apiFetch<{ reports: StoredReport[] }>(`/api/safety/reports${query}`);
+}
+
+export async function resetDemoOutcomes() {
+  return apiFetch<{
+    work_status: number;
+    field_confirmations: number;
+    field_executions: number;
+    follow_up_tasks: number;
+  }>("/api/safety/demo-reset", { method: "POST" });
+}
+
 export async function listFieldExecution(sessionId: string) {
   return apiFetch<{ records: FieldExecution[] }>(
     `/api/safety/field-execution?session_id=${encodeURIComponent(sessionId)}`,

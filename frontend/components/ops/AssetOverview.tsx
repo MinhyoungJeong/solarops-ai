@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { AssetDetail } from "@/components/ops/AssetDetail";
 import {
   AnomalyTypeBadge,
@@ -180,7 +181,24 @@ export function AssetOverview() {
                 <td className="py-2 pr-3">{row.kind === "normal" ? <QuietLabel>{t("assets.noAnomaly")}</QuietLabel> : <AnomalyTypeBadge predictedClass={row.item?.predicted_class ?? null} />}</td>
                 <td className="py-2 pr-3">{row.kind === "normal" ? <QuietLabel>{t("assets.na")}</QuietLabel> : <SafetyStatusBadge grade={row.item?.safety_grade ?? null} />}</td>
                 <td className="py-2 pr-3">{row.kind === "normal" ? <QuietLabel>{t("priority.NA")}</QuietLabel> : <InspectionPriorityBadge priority={row.item?.inspection_priority ?? null} />}</td>
-                <td className="py-2">{row.kind === "normal" || !row.item ? <NormalLabel>{t("assets.normal")}</NormalLabel> : <WorkStatusMark status={row.item.work_status} />}</td>
+                <td className="py-2">
+                  {row.kind === "normal" || !row.item ? (
+                    <NormalLabel>{t("assets.normal")}</NormalLabel>
+                  ) : (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <WorkStatusMark status={row.item.work_status} />
+                      {row.item.work_status === "done" ? (
+                        <Link
+                          href={`/dashboard/reports?scenario=${encodeURIComponent(row.item.scenario_id)}`}
+                          onClick={(event) => event.stopPropagation()}
+                          className="text-[13px] font-medium text-ink underline underline-offset-2"
+                        >
+                          {t("assets.viewReport")}
+                        </Link>
+                      ) : null}
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

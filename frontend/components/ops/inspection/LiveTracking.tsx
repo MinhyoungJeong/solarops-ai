@@ -18,6 +18,7 @@ import { electricalAlarmLabels, overviewActionLine } from "@/lib/asset-detail-co
 import { formatConfidence } from "@/lib/format";
 import {
   emptyInstruction,
+  isPlanned,
   resolveExecutionOrder,
   selectableAssets,
   type ExecutionStage,
@@ -269,6 +270,14 @@ export function useTrackingModel({
   const [reportId, setReportId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const simNotes = useRef<Record<string, { findings: string; action: string; delay: number | null; reason: string; followUp: boolean }>>({});
+  const simStarted = useRef<Set<string>>(new Set());
+  const simChains = useRef<Record<string, Promise<void>>>({});
+
+  function resetSimNotes() {
+    simNotes.current = {};
+    simStarted.current = new Set();
+  }
 
   useEffect(() => {
     setSession(plan);
@@ -350,6 +359,8 @@ export function useTrackingModel({
       return [...current.filter((row) => row.scenario_id !== scenarioId), next];
     });
     if (item.openReport) setReportId(scenarioId);
+    rememberBeat(item);
+    persistBeat(item);
     if (item.followUp && item.report) {
       setTasks((current) => {
         if (current.some((task) => task.scenario_id === scenarioId)) return current;
@@ -447,8 +458,50 @@ export function useTrackingModel({
     setTasks((currentTasks) => currentTasks.map((item) => (item.task_id === task.task_id ? updated : item)));
   }
 
+  function rememberBeat(item: Beat) {
+    if (!item.scenarioId) return;
+    const previous = simNotes.current[item.scenarioId] ?? { findings: "", action: "", delay: null, reason: "", followUp: false };
+    simNotes.current[item.scenarioId] = {
+      findings: item.findings ?? previous.findings,
+      action: item.action ?? previous.action,
+      delay: item.delayMinutes ?? previous.delay,
+      reason: item.delayReason ?? previous.reason,
+      followUp: Boolean(item.followUp) || previous.followUp,
+    };
+  }
+
+  function persistBeat(item: Beat) {
+    if (demo || !session || !isPlanned(session.status) || !item.scenarioId) return;
+    if (!session.selected_ids.includes(item.scenarioId)) return;
+    const scenarioId = item.scenarioId;
+    const note = simNotes.current[scenarioId] ?? { findings: "", action: "", delay: null, reason: "", followUp: false };
+    const enqueue = (job: () => Promise<unknown>) => {
+      const previous = simChains.current[scenarioId] ?? Promise.resolve();
+      simChains.current[scenarioId] = previous.then(() => job().then(() => undefined, () => undefined));
+    };
+    if (item.report) {
+      enqueue(() =>
+        saveFieldExecution(session.session_id, scenarioId, {
+          stage: "completed",
+          delay_minutes: note.delay,
+          delay_reason: note.reason,
+          findings_note: note.findings,
+          action_taken: note.action,
+          field_follow_up: note.followUp,
+          register_report: true,
+        }),
+      );
+      enqueue(() => saveWorkStatus(scenarioId, "done"));
+      return;
+    }
+    if (simStarted.current.has(scenarioId)) return;
+    simStarted.current.add(scenarioId);
+    enqueue(() => saveWorkStatus(scenarioId, "in_progress"));
+  }
+
   const autostarted = useRef(false);
   function beginSimulation() {
+    resetSimNotes();
     playbackRef.current = true;
     setSimulating(true);
     setPlaying(false);
@@ -516,6 +569,7 @@ export function useTrackingModel({
       beginSimulation();
     },
     stopSimulation() {
+      resetSimNotes();
       playbackRef.current = false;
       setSimulating(false);
       setPlaying(false);
@@ -529,6 +583,7 @@ export function useTrackingModel({
       setMessage("점검 계획이 제출되었습니다. 담당자 접수를 기다립니다.");
     },
     restart() {
+      resetSimNotes();
       setPlaying(false);
       setBeat(-1);
       setRecords([]);

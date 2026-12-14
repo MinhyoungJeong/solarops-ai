@@ -34,11 +34,13 @@ export function LoginForm() {
           {t("login.password")}
         </span>
         <input
-          type="password"
-          name="password"
+          type="text"
+          name="demo-code"
+          autoComplete="off"
+          spellCheck={false}
           required
           defaultValue="password"
-          className="w-full rounded-2xl border border-black/[0.08] bg-white px-4 py-3 text-ink outline-none ring-amber/30 focus:ring-2"
+          className="mock-secret w-full rounded-2xl border border-black/[0.08] bg-white px-4 py-3 text-ink outline-none ring-amber/30 focus:ring-2"
         />
       </label>
       <p className="text-sm text-muted">
