@@ -35,6 +35,7 @@ data/*
 !data/.gitkeep
 backend/data/field_confirmations.json
 backend/data/work_status.json
+backend/data/inspection_sessions.json
 backend/data/_test_*.json
 
 # OS / editor
