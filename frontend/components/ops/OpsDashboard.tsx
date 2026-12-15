@@ -11,7 +11,7 @@ import { WorklistSummaryChips } from "@/components/ops/WorklistBadges";
 import { SiteMap } from "@/components/ops/SiteMap";
 import type { InspectionRoute } from "@/components/ops/InspectionRoute";
 import { useSiteWeather } from "@/components/ops/useSiteWeather";
-import { getInspectionSession, getInspectionWorklist, listInspectionSessions, saveInspectionSession } from "@/lib/api";
+import { getInspectionSession, getInspectionWorklist, listInspectionSessions, resetDemoOutcomes, saveInspectionSession } from "@/lib/api";
 import { clearResume, isPlanned, newerCache, peekResume, type InspectionSession } from "@/lib/inspection-session";
 import { formatStamp, useI18n } from "@/lib/i18n";
 import { displayWeatherNumber } from "@/lib/weather-logic";
@@ -110,6 +110,17 @@ export function OpsDashboard() {
 
   function startInspection() {
     router.push(`/dashboard/plan?site=${siteId}`);
+  }
+
+  async function resetSimulation() {
+    if (!window.confirm(t("reset.confirm"))) return;
+    try {
+      await resetDemoOutcomes();
+      refreshWorklist();
+      loadSessions();
+    } catch {
+      setError("reset.err");
+    }
   }
 
   useEffect(() => {
@@ -221,6 +232,13 @@ export function OpsDashboard() {
           ))}
         </div>
         <WorklistSummaryChips summary={result?.summary} />
+        <button
+          type="button"
+          onClick={() => void resetSimulation()}
+          className="ml-auto rounded-full px-3 py-1.5 text-[14px] font-medium text-ink ring-1 ring-black/10"
+        >
+          {t("reset.button")}
+        </button>
       </div>
 
       {flowError ? <p className="rounded-xl border border-black/[0.06] bg-white px-4 py-3 text-sm text-muted">{t(flowError)}</p> : null}

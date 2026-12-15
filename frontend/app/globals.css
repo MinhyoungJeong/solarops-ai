@@ -604,3 +604,7 @@ body {
     filter: none;
   }
 }
+
+.mock-secret {
+  -webkit-text-security: disc;
+}

@@ -14,6 +14,7 @@ from app.safety.inspection_sessions import (
     submit_session,
 )
 from app.safety.planner import draft_follow_up_plan, generate_inspection_plan
+from app.safety.simulation_records import list_reports, reset_demo_outcomes
 from app.safety.work_status import save_work_status
 from app.safety.scenarios import (
     SCENARIO_TITLES,
@@ -210,6 +211,16 @@ def post_inspection_session_submit(session_id: str) -> dict:
 @router.get("/field-execution")
 def get_field_execution(session_id: str) -> dict:
     return {"records": list_execution(session_id)}
+
+
+@router.get("/reports")
+def get_reports(site_id: Optional[str] = None) -> dict:
+    return {"reports": list_reports(site_id)}
+
+
+@router.post("/demo-reset")
+def post_demo_reset() -> dict:
+    return reset_demo_outcomes()
 
 
 class FieldExecutionPut(BaseModel):
