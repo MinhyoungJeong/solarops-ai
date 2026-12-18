@@ -109,3 +109,22 @@ npm run dev
 - API 문서: http://localhost:8000/docs
 
 로그인 화면에서는 이메일과 비밀번호에 아무 값이나 입력하면 대시보드로 이동합니다.
+
+## 실험 노트북 (`experiment_notebook/`)
+
+노트북은 최종 보고서의 실험 순서(표 3 개선 실험 요약 → 오류 분석 → 확률 보정·불확실성 점검)에 따라 
+01~20번으로 정렬되어 있습니다. 모든 노트북은 Google Colab(T4)에서 실행했던 내용이며, 출력결과가 저장되어있습니다. 
+
+### 서비스 모델(E0) 관련 노트북
+
+서비스에 쓰이는 최종 모델은 Swin-Tiny 기준 모델 E0(시드 42)이며, 아래 노트북에서 학습·확정·점검했습니다.
+
+| 노트북 | 내용 |
+|---|---|
+| `01_E0_Train_Preprocessing.ipynb` | E0 학습(시드 42). 서비스 가중치 `E0_best.pt`를 만든 노트북. 전처리 4종 비교로 전처리 미적용 결정 |
+| `03_PhaseB_FinalSelection.ipynb` | E0 시드 43·44 학습, E0와 쌍별 보조 헤드(PH)를 3개 시드로 비교해 E0를 최종 모델로 확정 |
+| `19_Calibration_Check.ipynb` | 온도 보정 전후 ECE·NLL·Brier, 신뢰도 곡선 |
+| `20_Uncertainty_Policy_Check.ipynb` | Conformal 후보 집합의 클래스별·후보 수별 coverage, 기준선 비교 |
+
+그 외 02, 04~18번은 채택되지 않은 개선 실험과 오류 분석(XAI)입니다.
+`07_E0_EarlyStopping.ipynb`은 DINOv3 비교용으로 E0를 다시 학습한 것으로, 서비스 모델이 아닙니다.
